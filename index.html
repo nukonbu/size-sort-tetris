@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>SORTALL（ソートール）</title>
+<title>SORTALL</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -75,7 +75,7 @@
 </head>
 <body>
 <header>
-  <h1>SORTALL <span style="font-size:15px;color:#aab">ソートール</span></h1>
+  <h1>SORTALL</h1>
   <span class="stat">販売金額<b id="score">￥0</b></span>
   <span class="stat">ライン<b id="lines">0</b></span>
   <span class="stat">ベスト<b id="best">￥0</b></span>
@@ -1105,22 +1105,22 @@ function draw() {
     ctx.fillStyle = "#d93a3a";
     ctx.fillRect(bx + 7, by + 9, 52, 6);
     ctx.fillStyle = "#2456a8";
-    ctx.font = "italic bold 17px Georgia, serif";
+    ctx.font = "italic bold 16px Georgia, serif";
     ctx.textAlign = "left";
     ctx.fillText("Apple", bx + 7, by + 42);
     ctx.font = "bold 8px sans-serif";
     ctx.fillText("SORTALL", bx + 10, by + 55);
     // りんごのイラスト（毒入りなら紫のとけた髑髏りんごになる）
-    const ax = bx + 74, ay = by + 40;
+    const ax = bx + 76, ay = by + 40;
     ctx.fillStyle = sh.poison ? "#5b2a86" : "#d93a3a";
     ctx.beginPath();
-    ctx.arc(ax, ay, 13, 0, Math.PI * 2);
+    ctx.arc(ax, ay, 12.5, 0, Math.PI * 2);
     ctx.fill();
     if (sh.poison) {
       // とけた毒のコーティング（垂れは青いラインの内側まで）
       ctx.fillStyle = APPLE.poison;
       ctx.beginPath();
-      ctx.arc(ax, ay, 13, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.arc(ax, ay, 12.5, Math.PI * 0.95, Math.PI * 2.05);
       const drips = [[12, 4], [8, 9], [4, 5], [0, 11], [-4, 6], [-8, 10], [-12, 4]];
       for (const [dx, len] of drips) {
         ctx.lineTo(ax + dx + 2, ay + 6);
