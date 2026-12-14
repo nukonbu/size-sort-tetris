@@ -124,7 +124,7 @@ const SHAPES = {
 const SHAPE_KEYS = Object.keys(SHAPES);
 
 // ---------- 状態 ----------
-let lanes, stock, conveyor, score, lines, level, best, paused, gameOver, gameOverReason, spawnSeq, beltOffset, elapsedSec;
+let lanes, stock, conveyor, score, lines, level, best, paused, gameOver, gameOverReason, spawnSeq, beltTravel, elapsedSec;
 best = Number(localStorage.getItem("sizeSortTetrisBest") || 0);
 
 function laneX(i) { return LANE_X0 + i * (LANE_W + LANE_GAP); }
@@ -157,7 +157,7 @@ function reset() {
   stock = Array.from({ length: STOCK_COLS * STOCK_ROWS }, () => ({ piece: randomPiece(), refill: 0, slideIn: 0, dx: 0, dy: 0 }));
   conveyor = [];
   score = 0; lines = 0; level = 1;
-  paused = false; gameOver = false; gameOverReason = ""; spawnSeq = 0; beltOffset = 0; elapsedSec = 0;
+  paused = false; gameOver = false; gameOverReason = ""; spawnSeq = 0; beltTravel = 0; elapsedSec = 0;
   document.getElementById("pauseBtn").textContent = "一時停止";
   updateHud();
 }
@@ -299,7 +299,7 @@ function reroll(slotIdx) {
 function update(dt) {
   if (paused || gameOver) return;
   elapsedSec += dt;
-  beltOffset = (beltOffset + dt * 90) % 48;
+  beltTravel += dt * 300; // 右から左へ流れる
 
   // ストック補充・演出
   for (const slot of stock) {
@@ -421,25 +421,45 @@ function draw() {
   ctx.strokeStyle = "#4a5169";
   ctx.lineWidth = 2;
   ctx.stroke();
-  // ベルトの縞（流れる）
+  // 左向きシェブロン（<<<）が右から左へ流れる
   ctx.save();
   roundRect(12, BELT_Y, W - 24, BELT_H, 10);
   ctx.clip();
-  ctx.strokeStyle = "rgba(255,255,255,0.10)";
-  ctx.lineWidth = 7;
-  for (let x = 12 - 48 + beltOffset; x < W; x += 48) {
+  const CHEV = 56;
+  const chevOff = -(beltTravel % CHEV);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (let x = 12 - CHEV + chevOff; x < W + CHEV; x += CHEV) {
+    ctx.strokeStyle = "rgba(255,255,255,0.20)";
+    ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.moveTo(x + 14, BELT_Y + 3);
-    ctx.lineTo(x, BELT_Y + BELT_H - 3);
+    ctx.moveTo(x + 18, BELT_Y + 9);
+    ctx.lineTo(x + 2, BELT_CY);
+    ctx.lineTo(x + 18, BELT_Y + BELT_H - 9);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.07)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 34, BELT_Y + 9);
+    ctx.lineTo(x + 18, BELT_CY);
+    ctx.lineTo(x + 34, BELT_Y + BELT_H - 9);
     ctx.stroke();
   }
   ctx.restore();
-  // ローラー
-  ctx.fillStyle = "#59617a";
+  // ローラー（上面が左へ進む向き＝反時計回りに回る）
+  const rollerAngle = -beltTravel / 16;
   for (let x = 40; x < W - 20; x += 56) {
+    const cy = BELT_Y + BELT_H - 7;
+    ctx.fillStyle = "#59617a";
     ctx.beginPath();
-    ctx.arc(x, BELT_Y + BELT_H - 7, 5, 0, Math.PI * 2);
+    ctx.arc(x, cy, 5.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = "#2b3040";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, cy);
+    ctx.lineTo(x + Math.cos(rollerAngle) * 5, cy + Math.sin(rollerAngle) * 5);
+    ctx.stroke();
   }
   ctx.fillStyle = "#8b91a5";
   ctx.font = "bold 17px sans-serif";
@@ -574,6 +594,17 @@ function draw() {
       const n = waitCount[item.piece.size] || 0;
       waitCount[item.piece.size] = n + 1;
       yOff = -n * 14;
+    }
+    if (item.phase === "ride") {
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      for (const [dyLine, len] of [[-16, 34], [0, 46], [16, 34]]) {
+        ctx.beginPath();
+        ctx.moveTo(item.x + cell * 1.15, item.y + yOff + dyLine);
+        ctx.lineTo(item.x + cell * 1.15 + len, item.y + yOff + dyLine);
+        ctx.stroke();
+      }
     }
     drawPieceCentered(item.piece, item.x, item.y + yOff, cell);
   }
