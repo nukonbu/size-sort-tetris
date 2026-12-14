@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>サイズ仕分けテトリス</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    background: #1a1d26;
+    color: #e8eaf0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 8px 20px;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  header {
+    width: 100%;
+    max-width: 1080px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    padding: 4px 6px 10px;
+  }
+  h1 { font-size: 22px; letter-spacing: .04em; }
+  .stat { font-size: 15px; color: #aab; }
+  .stat b { color: #fff; font-size: 19px; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .spacer { flex: 1; }
+  button {
+    font: inherit;
+    font-size: 15px;
+    background: #2c3040;
+    color: #e8eaf0;
+    border: 1px solid #454b60;
+    border-radius: 8px;
+    padding: 7px 16px;
+    cursor: pointer;
+  }
+  button:hover { background: #383e52; }
+  button:active { background: #454b60; }
+  #wrap { width: 100%; max-width: 1080px; }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #222633;
+    border-radius: 12px;
+    touch-action: none;
+    cursor: pointer;
+  }
+  #help {
+    width: 100%;
+    max-width: 1080px;
+    margin-top: 12px;
+    font-size: 14px;
+    line-height: 1.9;
+    color: #b9bdc9;
+    padding: 0 6px;
+  }
+  #help b { color: #e8eaf0; }
+  #rotate-note { display: none; color: #f0c040; }
+  @media (orientation: portrait) and (max-width: 700px) {
+    #rotate-note { display: inline; }
+    h1 { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>サイズ仕分けテトリス</h1>
+  <span class="stat">スコア<b id="score">0</b></span>
+  <span class="stat">ライン<b id="lines">0</b></span>
+  <span class="stat">レベル<b id="level">1</b></span>
+  <span class="stat">ベスト<b id="best">0</b></span>
+  <span class="spacer"></span>
+  <button id="pauseBtn" type="button">一時停止</button>
+  <button id="restartBtn" type="button">はじめから</button>
+</header>
+<div id="wrap"><canvas id="game" width="1080" height="780"></canvas></div>
+<div id="help">
+  <span id="rotate-note">横向き画面がおすすめです。</span>
+  右のストックを<b>上にスワイプ</b>するとコンベアに乗り、ピースの大きさのレーンへ運ばれます。
+  <b>右にスワイプ</b>するとランダムなピースに交換されます。
+  レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
+  キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
+  横一列が揃うと消えます。どれか1つのレーンでも天井まで積み上がるとゲームオーバーです。
+</div>
+
+<script>
+"use strict";
+
+// ---------- 定数 ----------
+const W = 1080, H = 780;
+const LANE_W = 192, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 738;
+const STOCK_X = 848, STOCK_W = 214, SLOT_Y0 = 168, SLOT_H = 132, SLOT_GAP = 14;
+const BELT_Y = 96, BELT_H = 44, BELT_CY = BELT_Y + BELT_H / 2;
+const STOCK_CX = STOCK_X + STOCK_W / 2;
+
+// 左から 小・中・大・特大（右から見れば特大・大・中・小）
+const SIZES = [
+  { name: "小",   cols: 8, rows: 14, accent: "#3ecf6e", stockCell: 15 },
+  { name: "中",   cols: 6, rows: 12, accent: "#3ea6e0", stockCell: 19 },
+  { name: "大",   cols: 5, rows: 11, accent: "#f08c28", stockCell: 23 },
+  { name: "特大", cols: 4, rows: 10, accent: "#e84a6e", stockCell: 28 },
+];
+
+const SHAPES = {
+  I: { m: [[1,1,1,1]],          color: "#37c8d8" },
+  O: { m: [[1,1],[1,1]],        color: "#f0c832" },
+  T: { m: [[0,1,0],[1,1,1]],    color: "#a45ee0" },
+  S: { m: [[0,1,1],[1,1,0]],    color: "#4ecb5e" },
+  Z: { m: [[1,1,0],[0,1,1]],    color: "#e84a4a" },
+  J: { m: [[1,0,0],[1,1,1]],    color: "#3e6ee0" },
+  L: { m: [[0,0,1],[1,1,1]],    color: "#f08c28" },
+};
+const SHAPE_KEYS = Object.keys(SHAPES);
+
+// ---------- 状態 ----------
+let lanes, stock, conveyor, score, lines, level, best, paused, gameOver, spawnSeq, beltOffset;
+best = Number(localStorage.getItem("sizeSortTetrisBest") || 0);
+
+function laneX(i) { return LANE_X0 + i * (LANE_W + LANE_GAP); }
+function laneCell(i) { return LANE_W / SIZES[i].cols; }
+function laneTop(i) { return LANE_BOTTOM - laneCell(i) * SIZES[i].rows; }
+function laneCX(i) { return laneX(i) + LANE_W / 2; }
+function slotY(i) { return SLOT_Y0 + i * (SLOT_H + SLOT_GAP); }
+function slotCY(i) { return slotY(i) + SLOT_H / 2; }
+
+function randomPiece(exclude) {
+  let p;
+  do {
+    p = {
+      shape: SHAPE_KEYS[Math.floor(Math.random() * SHAPE_KEYS.length)],
+      size: Math.floor(Math.random() * SIZES.length),
+    };
+  } while (exclude && p.shape === exclude.shape && p.size === exclude.size);
+  return p;
+}
+
+function reset() {
+  lanes = SIZES.map(s => ({
+    grid: Array.from({ length: s.rows }, () => Array(s.cols).fill(null)),
+    active: null,
+  }));
+  stock = [0, 1, 2, 3].map(() => ({ piece: randomPiece(), refill: 0, slideIn: 0, dx: 0, dy: 0 }));
+  conveyor = [];
+  score = 0; lines = 0; level = 1;
+  paused = false; gameOver = false; spawnSeq = 0; beltOffset = 0;
+  document.getElementById("pauseBtn").textContent = "一時停止";
+  updateHud();
+}
+
+// ---------- ピース操作 ----------
+function rotateMatrix(m) {
+  return m[0].map((_, i) => m.map(row => row[i]).reverse());
+}
+function cellsOf(m) {
+  const cells = [];
+  m.forEach((row, y) => row.forEach((v, x) => { if (v) cells.push([x, y]); }));
+  return cells;
+}
+function collides(laneIdx, m, px, py) {
+  const s = SIZES[laneIdx], grid = lanes[laneIdx].grid;
+  for (const [cx, cy] of cellsOf(m)) {
+    const x = px + cx, y = py + cy;
+    if (x < 0 || x >= s.cols || y >= s.rows) return true;
+    if (y >= 0 && grid[y][x]) return true;
+  }
+  return false;
+}
+function tryMove(laneIdx, dx, dy) {
+  const a = lanes[laneIdx].active;
+  if (!a) return false;
+  if (collides(laneIdx, a.m, a.x + dx, a.y + dy)) return false;
+  a.x += dx; a.y += dy;
+  if (a.lockAcc > 0 && a.lockResets < 12) { a.lockAcc = 0; a.lockResets++; }
+  return true;
+}
+function tryRotate(laneIdx) {
+  const a = lanes[laneIdx].active;
+  if (!a) return false;
+  const rm = rotateMatrix(a.m);
+  for (const kick of [0, -1, 1, -2, 2]) {
+    if (!collides(laneIdx, rm, a.x + kick, a.y)) {
+      a.m = rm; a.x += kick;
+      if (a.lockAcc > 0 && a.lockResets < 12) { a.lockAcc = 0; a.lockResets++; }
+      return true;
+    }
+  }
+  return false;
+}
+function ghostY(laneIdx) {
+  const a = lanes[laneIdx].active;
+  let y = a.y;
+  while (!collides(laneIdx, a.m, a.x, y + 1)) y++;
+  return y;
+}
+
+function spawnActive(item) {
+  const i = item.piece.size, s = SIZES[i];
+  const m = SHAPES[item.piece.shape].m.map(r => r.slice());
+  const x = Math.floor((s.cols - m[0].length) / 2);
+  const y = 0;
+  if (collides(i, m, x, y)) { endGame(); return; }
+  lanes[i].active = {
+    piece: item.piece, m, x, y,
+    fallAcc: 0, lockAcc: 0, lockResets: 0, seq: ++spawnSeq,
+  };
+}
+
+function lockActive(i) {
+  const a = lanes[i].active, s = SIZES[i], grid = lanes[i].grid;
+  let aboveTop = false;
+  for (const [cx, cy] of cellsOf(a.m)) {
+    const x = a.x + cx, y = a.y + cy;
+    if (y < 0) { aboveTop = true; continue; }
+    grid[y][x] = SHAPES[a.piece.shape].color;
+  }
+  lanes[i].active = null;
+  if (aboveTop) { endGame(); return; }
+  // ライン消去
+  let cleared = 0;
+  for (let y = s.rows - 1; y >= 0; y--) {
+    if (grid[y].every(c => c)) {
+      grid.splice(y, 1);
+      grid.unshift(Array(s.cols).fill(null));
+      cleared++; y++;
+    }
+  }
+  if (cleared > 0) {
+    lines += cleared;
+    score += cleared * cleared * s.cols * 10;
+    level = 1 + Math.floor(lines / 10);
+  }
+  updateHud();
+}
+
+function endGame() {
+  gameOver = true;
+  if (score > best) {
+    best = score;
+    localStorage.setItem("sizeSortTetrisBest", String(best));
+  }
+  updateHud();
+}
+
+function fallInterval() {
+  return Math.max(240, 920 - (level - 1) * 70);
+}
+
+// キーボード操作の対象＝最後にレーンへ入った落下中ピース
+function keyboardLane() {
+  let bestLane = -1, bestSeq = -1;
+  lanes.forEach((lane, i) => {
+    if (lane.active && lane.active.seq > bestSeq) { bestSeq = lane.active.seq; bestLane = i; }
+  });
+  return bestLane;
+}
+
+// ---------- ストック操作 ----------
+function sendToConveyor(slotIdx) {
+  const slot = stock[slotIdx];
+  if (!slot.piece || paused || gameOver) return;
+  conveyor.push({
+    piece: slot.piece,
+    x: STOCK_CX, y: slotCY(slotIdx),
+    phase: "lift",
+  });
+  slot.piece = null;
+  slot.dx = 0; slot.dy = 0;
+  slot.refill = 0.6;
+}
+function reroll(slotIdx) {
+  const slot = stock[slotIdx];
+  if (!slot.piece || paused || gameOver) return;
+  slot.piece = randomPiece(slot.piece);
+  slot.dx = 0; slot.dy = 0;
+  slot.slideIn = 1; // 右から滑り込む演出
+}
+
+// ---------- 更新 ----------
+function update(dt) {
+  if (paused || gameOver) return;
+  beltOffset = (beltOffset + dt * 90) % 48;
+
+  // ストック補充・演出
+  for (const slot of stock) {
+    if (!slot.piece && slot.refill > 0) {
+      slot.refill -= dt;
+      if (slot.refill <= 0) { slot.piece = randomPiece(); slot.slideIn = 1; }
+    }
+    if (slot.slideIn > 0) slot.slideIn = Math.max(0, slot.slideIn - dt * 4);
+  }
+
+  // コンベア
+  const RIDE_SPEED = 320, LIFT_SPEED = 460, DROP_SPEED = 560;
+  for (const item of conveyor) {
+    if (item.phase === "lift") {
+      item.y -= LIFT_SPEED * dt;
+      if (item.y <= BELT_CY) { item.y = BELT_CY; item.phase = "ride"; }
+    } else if (item.phase === "ride" || item.phase === "wait") {
+      const destX = laneCX(item.piece.size);
+      // 行き先レーンが塞がって待っているピースがいても、後ろのピースは追い越して進める
+      if (item.x > destX) {
+        item.x = Math.max(destX, item.x - RIDE_SPEED * dt);
+      }
+      if (item.x <= destX + 0.5) {
+        item.x = destX;
+        const i = item.piece.size;
+        const dropping = conveyor.some(o => o !== item && o.phase === "drop" && o.piece.size === i);
+        if (!lanes[i].active && !dropping) {
+          item.phase = "drop";
+          // 落下先（スポーン位置の中心）を計算
+          const m = SHAPES[item.piece.shape].m;
+          const cell = laneCell(i);
+          const gx = Math.floor((SIZES[i].cols - m[0].length) / 2);
+          item.dropX = laneX(i) + (gx + m[0].length / 2) * cell;
+          item.dropY = laneTop(i) + (m.length / 2) * cell;
+        } else {
+          item.phase = "wait";
+        }
+      }
+    } else if (item.phase === "drop") {
+      const dx = item.dropX - item.x, dy = item.dropY - item.y;
+      const dist = Math.hypot(dx, dy), step = DROP_SPEED * dt;
+      if (dist <= step) {
+        item.x = item.dropX; item.y = item.dropY;
+        item.phase = "done";
+        spawnActive(item);
+      } else {
+        item.x += dx / dist * step;
+        item.y += dy / dist * step;
+      }
+    }
+  }
+  conveyor = conveyor.filter(item => item.phase !== "done");
+
+  // 落下中ピース
+  lanes.forEach((lane, i) => {
+    const a = lane.active;
+    if (!a || gameOver) return;
+    a.fallAcc += dt * 1000;
+    const interval = fallInterval();
+    while (a.fallAcc >= interval) {
+      a.fallAcc -= interval;
+      if (!collides(i, a.m, a.x, a.y + 1)) a.y++;
+      else break;
+    }
+    if (collides(i, a.m, a.x, a.y + 1)) {
+      a.lockAcc += dt * 1000;
+      if (a.lockAcc >= 550) lockActive(i);
+    } else {
+      a.lockAcc = 0;
+    }
+  });
+}
+
+// ---------- 描画 ----------
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function drawBlock(px, py, cell, color, alpha) {
+  ctx.globalAlpha = alpha == null ? 1 : alpha;
+  ctx.fillStyle = color;
+  roundRect(px + 1.5, py + 1.5, cell - 3, cell - 3, Math.min(6, cell * 0.18));
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  roundRect(px + cell * 0.16, py + cell * 0.12, cell * 0.68, cell * 0.3, Math.min(4, cell * 0.12));
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+function drawPieceCentered(piece, cx, cy, cell, alpha) {
+  const m = SHAPES[piece.shape].m;
+  const cells = cellsOf(m);
+  const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const ox = cx - (maxX - minX + 1) * cell / 2 - minX * cell;
+  const oy = cy - (maxY - minY + 1) * cell / 2 - minY * cell;
+  for (const [x, y] of cells) {
+    drawBlock(ox + x * cell, oy + y * cell, cell, SHAPES[piece.shape].color, alpha);
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // コンベア
+  ctx.fillStyle = "#333949";
+  roundRect(12, BELT_Y, W - 24, BELT_H, 10);
+  ctx.fill();
+  ctx.strokeStyle = "#4a5169";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // ベルトの縞（流れる）
+  ctx.save();
+  roundRect(12, BELT_Y, W - 24, BELT_H, 10);
+  ctx.clip();
+  ctx.strokeStyle = "rgba(255,255,255,0.10)";
+  ctx.lineWidth = 7;
+  for (let x = 12 - 48 + beltOffset; x < W; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x + 14, BELT_Y + 3);
+    ctx.lineTo(x, BELT_Y + BELT_H - 3);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // ローラー
+  ctx.fillStyle = "#59617a";
+  for (let x = 40; x < W - 20; x += 56) {
+    ctx.beginPath();
+    ctx.arc(x, BELT_Y + BELT_H - 7, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#8b91a5";
+  ctx.font = "bold 17px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("ベルトコンベア", 22, BELT_Y - 14);
+
+  // レーンへの落下ガイド
+  lanes.forEach((lane, i) => {
+    ctx.strokeStyle = SIZES[i].accent + "44";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(laneX(i) + 3, BELT_Y + BELT_H);
+    ctx.lineTo(laneX(i) + 3, laneTop(i));
+    ctx.moveTo(laneX(i) + LANE_W - 3, BELT_Y + BELT_H);
+    ctx.lineTo(laneX(i) + LANE_W - 3, laneTop(i));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // レーン
+  const kbLane = keyboardLane();
+  lanes.forEach((lane, i) => {
+    const s = SIZES[i], x = laneX(i), top = laneTop(i), cell = laneCell(i);
+    ctx.fillStyle = "#191c26";
+    roundRect(x - 4, top - 4, LANE_W + 8, LANE_BOTTOM - top + 8, 8);
+    ctx.fill();
+    ctx.strokeStyle = s.accent;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // グリッド
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.lineWidth = 1;
+    for (let gx = 1; gx < s.cols; gx++) {
+      ctx.beginPath();
+      ctx.moveTo(x + gx * cell, top);
+      ctx.lineTo(x + gx * cell, LANE_BOTTOM);
+      ctx.stroke();
+    }
+    for (let gy = 1; gy < s.rows; gy++) {
+      ctx.beginPath();
+      ctx.moveTo(x, top + gy * cell);
+      ctx.lineTo(x + LANE_W, top + gy * cell);
+      ctx.stroke();
+    }
+    // 積み上がったブロック
+    lane.grid.forEach((row, gy) => row.forEach((color, gx) => {
+      if (color) drawBlock(x + gx * cell, top + gy * cell, cell, color);
+    }));
+    // ゴースト
+    const a = lane.active;
+    if (a) {
+      const gy2 = ghostY(i);
+      if (gy2 > a.y) {
+        for (const [cx, cy] of cellsOf(a.m)) {
+          ctx.strokeStyle = SHAPES[a.piece.shape].color + "88";
+          ctx.lineWidth = 2;
+          roundRect(x + (a.x + cx) * cell + 3, top + (gy2 + cy) * cell + 3, cell - 6, cell - 6, 5);
+          ctx.stroke();
+        }
+      }
+      for (const [cx, cy] of cellsOf(a.m)) {
+        drawBlock(x + (a.x + cx) * cell, top + (a.y + cy) * cell, cell, SHAPES[a.piece.shape].color);
+      }
+      // キーボード対象の枠
+      if (i === kbLane) {
+        const cells = cellsOf(a.m);
+        const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]);
+        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.lineWidth = 2.5;
+        roundRect(
+          x + (a.x + Math.min(...xs)) * cell - 3,
+          top + (a.y + Math.min(...ys)) * cell - 3,
+          (Math.max(...xs) - Math.min(...xs) + 1) * cell + 6,
+          (Math.max(...ys) - Math.min(...ys) + 1) * cell + 6,
+          8
+        );
+        ctx.stroke();
+      }
+    }
+    // ラベル
+    ctx.fillStyle = s.accent;
+    ctx.font = "bold 20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(s.name + " " + s.cols + "×" + s.rows, laneCX(i), top - 14);
+  });
+
+  // ストック
+  ctx.fillStyle = "#8b91a5";
+  ctx.font = "bold 17px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("ストック（↑送る →交換）", STOCK_X, SLOT_Y0 - 14);
+  stock.forEach((slot, i) => {
+    const y = slotY(i);
+    ctx.fillStyle = "#262b3a";
+    roundRect(STOCK_X, y, STOCK_W, SLOT_H, 10);
+    ctx.fill();
+    if (slot.piece) {
+      const accent = SIZES[slot.piece.size].accent;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      const slideX = slot.slideIn * 70;
+      const alpha = 1 - slot.slideIn * 0.6;
+      drawPieceCentered(
+        slot.piece,
+        STOCK_CX + slot.dx + slideX,
+        slotCY(i) + slot.dy + 6,
+        SIZES[slot.piece.size].stockCell,
+        alpha
+      );
+      // 大きさバッジ
+      ctx.fillStyle = accent;
+      roundRect(STOCK_X + 8, y + 8, 52, 26, 13);
+      ctx.fill();
+      ctx.fillStyle = "#14161f";
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(SIZES[slot.piece.size].name, STOCK_X + 34, y + 27);
+    } else {
+      ctx.strokeStyle = "#3a4054";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#6b7186";
+      ctx.font = "15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("補充中…", STOCK_CX, slotCY(i) + 5);
+    }
+  });
+
+  // コンベア上のピース
+  const waitCount = {};
+  for (const item of conveyor) {
+    const cell = item.phase === "drop"
+      ? SIZES[item.piece.size].stockCell +
+        (laneCell(item.piece.size) - SIZES[item.piece.size].stockCell) * 0.7
+      : SIZES[item.piece.size].stockCell;
+    // 同じレーンで待つピースは少しずつずらして重なりを避ける
+    let yOff = 0;
+    if (item.phase === "wait") {
+      const n = waitCount[item.piece.size] || 0;
+      waitCount[item.piece.size] = n + 1;
+      yOff = -n * 14;
+    }
+    drawPieceCentered(item.piece, item.x, item.y + yOff, cell);
+    ctx.fillStyle = SIZES[item.piece.size].accent;
+    ctx.font = "bold 14px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(SIZES[item.piece.size].name, item.x, item.y + yOff - cell * 1.35);
+  }
+
+  // オーバーレイ
+  if (paused || gameOver) {
+    ctx.fillStyle = "rgba(10,12,18,0.72)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.font = "bold 52px sans-serif";
+    ctx.fillText(gameOver ? "ゲームオーバー" : "一時停止中", W / 2, H / 2 - 20);
+    ctx.font = "24px sans-serif";
+    ctx.fillText(
+      gameOver ? "スコア " + score + "　ライン " + lines + "　「はじめから」で再挑戦" : "「再開」で続きから",
+      W / 2, H / 2 + 34
+    );
+  }
+}
+
+// ---------- HUD ----------
+function updateHud() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("lines").textContent = lines;
+  document.getElementById("level").textContent = level;
+  document.getElementById("best").textContent = Math.max(best, score);
+}
+
+// ---------- 入力 ----------
+let drag = null; // {type:"stock"|"lane", index, startX, startY, lastX, lastY, accX, accY, time}
+
+function canvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * W / rect.width,
+    y: (e.clientY - rect.top) * H / rect.height,
+  };
+}
+function stockAt(p) {
+  if (p.x < STOCK_X || p.x > STOCK_X + STOCK_W) return -1;
+  for (let i = 0; i < 4; i++) {
+    if (p.y >= slotY(i) && p.y <= slotY(i) + SLOT_H) return i;
+  }
+  return -1;
+}
+function laneAt(p) {
+  for (let i = 0; i < 4; i++) {
+    if (p.x >= laneX(i) - 6 && p.x <= laneX(i) + LANE_W + 6 &&
+        p.y >= laneTop(i) - 30 && p.y <= LANE_BOTTOM + 6) return i;
+  }
+  return -1;
+}
+
+canvas.addEventListener("pointerdown", e => {
+  if (paused || gameOver) return;
+  const p = canvasPos(e);
+  canvas.setPointerCapture(e.pointerId);
+  const si = stockAt(p);
+  if (si >= 0 && stock[si].piece) {
+    drag = { type: "stock", index: si, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, accX: 0, accY: 0, time: performance.now() };
+    return;
+  }
+  const li = laneAt(p);
+  if (li >= 0 && lanes[li].active) {
+    drag = { type: "lane", index: li, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, accX: 0, accY: 0, time: performance.now() };
+  }
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!drag || paused || gameOver) return;
+  const p = canvasPos(e);
+  if (drag.type === "stock") {
+    const slot = stock[drag.index];
+    slot.dx = Math.max(-30, Math.min(90, p.x - drag.startX));
+    slot.dy = Math.max(-90, Math.min(30, p.y - drag.startY));
+  } else if (drag.type === "lane") {
+    const i = drag.index;
+    if (!lanes[i].active) { drag = null; return; }
+    const cell = laneCell(i);
+    drag.accX += p.x - drag.lastX;
+    drag.accY += p.y - drag.lastY;
+    while (drag.accX >= cell * 0.7) { if (!tryMove(i, 1, 0)) { drag.accX = 0; break; } drag.accX -= cell * 0.7; }
+    while (drag.accX <= -cell * 0.7) { if (!tryMove(i, -1, 0)) { drag.accX = 0; break; } drag.accX += cell * 0.7; }
+    // 下方向のみ（上には動かない）
+    while (drag.accY >= cell * 0.7) {
+      if (!tryMove(i, 0, 1)) { drag.accY = 0; break; }
+      score += 1; updateHud();
+      drag.accY -= cell * 0.7;
+    }
+    if (drag.accY < 0) drag.accY = 0;
+  }
+  drag.lastX = p.x; drag.lastY = p.y;
+});
+
+function endDrag(e) {
+  if (!drag) return;
+  const p = canvasPos(e);
+  const dx = p.x - drag.startX, dy = p.y - drag.startY;
+  if (drag.type === "stock") {
+    const slot = stock[drag.index];
+    slot.dx = 0; slot.dy = 0;
+    if (dy < -42 && Math.abs(dy) >= Math.abs(dx)) {
+      sendToConveyor(drag.index);
+    } else if (dx > 42 && Math.abs(dx) > Math.abs(dy)) {
+      reroll(drag.index);
+    }
+  } else if (drag.type === "lane") {
+    // ほぼ動いていない短いタップ＝回転
+    if (Math.hypot(dx, dy) < 12 && performance.now() - drag.time < 400) {
+      tryRotate(drag.index);
+    }
+  }
+  drag = null;
+}
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", () => {
+  if (drag && drag.type === "stock") { stock[drag.index].dx = 0; stock[drag.index].dy = 0; }
+  drag = null;
+});
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+document.addEventListener("keydown", e => {
+  if (paused || gameOver) return;
+  const i = keyboardLane();
+  if (i < 0) return;
+  const k = e.key;
+  if (k === "ArrowLeft" || k === "a" || k === "A") { tryMove(i, -1, 0); e.preventDefault(); }
+  else if (k === "ArrowRight" || k === "d" || k === "D") { tryMove(i, 1, 0); e.preventDefault(); }
+  else if (k === "ArrowDown" || k === "s" || k === "S") {
+    if (tryMove(i, 0, 1)) { score += 1; updateHud(); }
+    e.preventDefault();
+  }
+  // 上方向（ArrowUp / W）は仕様どおり何もしない
+});
+
+document.getElementById("pauseBtn").addEventListener("click", () => {
+  if (gameOver) return;
+  paused = !paused;
+  document.getElementById("pauseBtn").textContent = paused ? "再開" : "一時停止";
+});
+document.getElementById("restartBtn").addEventListener("click", reset);
+
+// ---------- メインループ ----------
+let lastTime = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+reset();
+requestAnimationFrame(frame);
+
+// 動作確認用に内部状態を公開（通常プレイには影響なし）
+window.__game = {
+  get lanes() { return lanes; },
+  get stock() { return stock; },
+  get conveyor() { return conveyor; },
+  get score() { return score; },
+  get gameOver() { return gameOver; },
+  sendToConveyor, reroll, tryMove, tryRotate, reset, SIZES,
+};
+</script>
+</body>
+</html>
