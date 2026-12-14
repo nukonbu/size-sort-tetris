@@ -100,7 +100,7 @@
   レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
   キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
   レーンに入ったピースは<b>100回に1回くらい、ポンと1マスだけの毒りんごに変化</b>します。毒りんごは接地しても<b>ドラッグで自由に動かせて</b>（上方向も可）、下に顔を出す<b>ネズミに食わせる</b>と倒れます。ネズミは放っておくとりんごをかじって毒りんごに変えますが、自分から毒りんごを食べて倒れることもあります。
-  横一列が揃うと下のコンベアへ<b>ダンボールで出荷</b>されます。毒りんご込みの一列は毒マーク付きで<b>評価が下がります</b>（評価はステージをまたいで引き継がれ、マイナスでゲームオーバー）。<b>無限モード</b>はストックが補充され続けます。<b>ステージモード</b>はステージごとにピースの数が決まっていて、全部選果し終わるとステージクリアです。行き先レーンに落下中のピースがいても、空いている場所があればそこへ落ちます。落とす場所が無くなったらゲームオーバーです。
+  横一列が揃うと消えて上の行がそのまま下がり、下のコンベアへ<b>ダンボールで出荷</b>されます。毒りんご込みの一列は毒マーク付きで<b>評価が下がります</b>（評価はステージをまたいで引き継がれ、マイナスでゲームオーバー）。<b>無限モード</b>はストックが補充され続けます。<b>ステージモード</b>はステージごとにピースの数が決まっていて、全部選果し終わるとステージクリアです。行き先レーンに落下中のピースがいても、空いている場所があればそこへ落ちます。落とす場所が無くなったらゲームオーバーです。
 </div>
 
 <script>
@@ -365,28 +365,23 @@ function spawnActive(item) {
   });
 }
 
-function applyGravity(i) {
-  const s = SIZES[i], grid = lanes[i].grid;
+function shiftRowsDown(i, fullRows) {
+  // 消えた行より上は、形と隙間を保ったまま行ごと下がる（落下アニメーション付き）
+  const grid = lanes[i].grid;
   cellAnims = cellAnims.filter(a => a.lane !== i);
-  for (let x = 0; x < s.cols; x++) {
-    const stack = [];
-    for (let y = s.rows - 1; y >= 0; y--) {
-      if (grid[y][x]) stack.push({ color: grid[y][x], fromY: y });
-    }
-    for (let y = s.rows - 1, k = 0; y >= 0; y--, k++) {
-      if (k < stack.length) {
-        grid[y][x] = stack[k].color;
-        if (stack[k].fromY < y) {
-          cellAnims.push({
-            lane: i, x, fromY: stack[k].fromY, toY: y,
-            color: stack[k].color, t: 0,
-            dur: Math.min(0.45, 0.16 + (y - stack[k].fromY) * 0.07),
-          });
-        }
-      } else {
-        grid[y][x] = null;
-      }
-    }
+  grid.forEach((row, y) => {
+    const drop = fullRows.filter(fy => fy > y).length;
+    if (!drop) return;
+    row.forEach((color, x) => {
+      if (color) cellAnims.push({
+        lane: i, x, fromY: y, toY: y + drop, color, t: 0,
+        dur: Math.min(0.4, 0.15 + drop * 0.08),
+      });
+    });
+  });
+  for (const y of [...fullRows].sort((a, b) => b - a)) {
+    grid.splice(y, 1);
+    grid.unshift(Array(SIZES[i].cols).fill(null));
   }
 }
 function lockActive(i, a) {
@@ -399,7 +394,6 @@ function lockActive(i, a) {
   }
   lanes[i].actives = lanes[i].actives.filter(o => o !== a);
   if (aboveTop) { endGame("レーンが天井まで積み上がった"); return; }
-  applyGravity(i); // 接地したら1個ずつ下へ詰まる
   clearLines(i);
 }
 function clearLines(i) {
@@ -421,11 +415,9 @@ function clearLines(i) {
       evaluation = poisoned ? evaluation - 8 : Math.min(100, evaluation + 2);
     });
     saveEval();
-    for (const y of fullRows) grid[y] = Array(s.cols).fill(null);
-    cellAnims = cellAnims.filter(a => !(a.lane === i && fullRows.includes(a.toY)));
     lines += fullRows.length;
     score += fullRows.length * fullRows.length * s.cols * 10 * combo;
-    applyGravity(i); // 消えたところは詰まる
+    shiftRowsDown(i, fullRows);
   }
   if (combo > 0) {
     level = 1 + Math.floor(lines / 10);
@@ -561,7 +553,6 @@ function updateMouse(dt) {
     if (c && mouseTargetValid()) {
       if (c.poison) {
         lanes[c.lane].grid[c.y][c.x] = null;
-        applyGravity(c.lane);
         killMouse(); // 毒りんごを食べて倒れる
       } else {
         lanes[c.lane].grid[c.y][c.x] = APPLE.poison; // かじられた実は毒りんごになる
@@ -1301,8 +1292,7 @@ canvas.addEventListener("pointerdown", e => {
   canvas.setPointerCapture(e.pointerId);
   const poison = poisonAt(p);
   if (poison) {
-    lanes[poison.lane].grid[poison.y][poison.x] = null;
-    applyGravity(poison.lane); // 動かしたところは詰まる
+    lanes[poison.lane].grid[poison.y][poison.x] = null; // 穴はそのまま残る
     drag = { type: "poison", lane: poison.lane, fromX: poison.x, fromY: poison.y,
              x: p.x, y: p.y, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, time: performance.now() };
     return;
