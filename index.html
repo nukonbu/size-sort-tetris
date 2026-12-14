@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>SORTFALL（ソートフォール）</title>
+<title>SORTALL（ソートール）</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -75,7 +75,7 @@
 </head>
 <body>
 <header>
-  <h1>SORTFALL <span style="font-size:15px;color:#aab">ソートフォール</span></h1>
+  <h1>SORTALL <span style="font-size:15px;color:#aab">ソートール</span></h1>
   <span class="stat">販売金額<b id="score">￥0</b></span>
   <span class="stat">ライン<b id="lines">0</b></span>
   <span class="stat">ベスト<b id="best">￥0</b></span>
@@ -1105,71 +1105,65 @@ function draw() {
     ctx.fillStyle = "#d93a3a";
     ctx.fillRect(bx + 7, by + 9, 52, 6);
     ctx.fillStyle = "#2456a8";
-    ctx.font = "italic bold 20px Georgia, serif";
+    ctx.font = "italic bold 17px Georgia, serif";
     ctx.textAlign = "left";
-    ctx.fillText("Apple", bx + 8, by + 42);
+    ctx.fillText("Apple", bx + 7, by + 42);
     ctx.font = "bold 8px sans-serif";
-    ctx.fillText("SORTFALL", bx + 10, by + 55);
+    ctx.fillText("SORTALL", bx + 10, by + 55);
     // りんごのイラスト（毒入りなら紫のとけた髑髏りんごになる）
-    const ax = bx + 72, ay = by + 41;
-    ctx.fillStyle = sh.poison ? APPLE.poison : "#d93a3a";
+    const ax = bx + 74, ay = by + 40;
+    ctx.fillStyle = sh.poison ? "#5b2a86" : "#d93a3a";
     ctx.beginPath();
-    ctx.arc(ax, ay, 14, 0, Math.PI * 2);
+    ctx.arc(ax, ay, 13, 0, Math.PI * 2);
     ctx.fill();
     if (sh.poison) {
-      // とけて垂れる毒
+      // とけた毒のコーティング（垂れは青いラインの内側まで）
       ctx.fillStyle = APPLE.poison;
-      for (const [dx, len, w] of [[-10, 12, 5], [-3, 17, 6], [5, 13, 5], [11, 9, 4]]) {
-        ctx.beginPath();
-        ctx.ellipse(ax + dx, ay + 10 + len / 2, w / 2, len / 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = "rgba(140,230,90,0.8)";
       ctx.beginPath();
-      ctx.ellipse(ax + 8, ay - 8, 3.4, 7, 0.25, 0, Math.PI * 2);
-      ctx.fill();
-      // 髑髏の目と鼻と口
-      ctx.fillStyle = "#e6ffd8";
-      for (const ex of [-5.5, 5.5]) {
-        ctx.beginPath();
-        ctx.arc(ax + ex, ay - 1, 3.6, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.arc(ax, ay, 13, Math.PI * 0.95, Math.PI * 2.05);
+      const drips = [[12, 4], [8, 9], [4, 5], [0, 11], [-4, 6], [-8, 10], [-12, 4]];
+      for (const [dx, len] of drips) {
+        ctx.lineTo(ax + dx + 2, ay + 6);
+        ctx.quadraticCurveTo(ax + dx, ay + 6 + len, ax + dx - 2, ay + 6);
       }
-      ctx.beginPath();
-      ctx.moveTo(ax, ay + 3);
-      ctx.lineTo(ax - 2.6, ay + 8);
-      ctx.lineTo(ax + 2.6, ay + 8);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = "#e6ffd8";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(ax - 6, ay + 11);
-      ctx.lineTo(ax + 6, ay + 11);
-      for (const tx of [-4, 0, 4]) {
-        ctx.moveTo(ax + tx, ay + 8.5);
-        ctx.lineTo(ax + tx, ay + 13.5);
+      // 大きな楕円の目と鼻の穴
+      ctx.fillStyle = "#2a1245";
+      for (const ex of [-5.5, 5.5]) {
+        ctx.save();
+        ctx.translate(ax + ex, ay - 2);
+        ctx.rotate(ex < 0 ? -0.25 : 0.25);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 3.8, 4.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
-      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ax, ay + 2);
+      ctx.quadraticCurveTo(ax - 3, ay + 9, ax - 1.5, ay + 10);
+      ctx.lineTo(ax + 1.5, ay + 10);
+      ctx.quadraticCurveTo(ax + 3, ay + 9, ax, ay + 2);
+      ctx.fill();
     } else {
       ctx.fillStyle = "rgba(255,255,255,0.5)";
       ctx.beginPath();
-      ctx.ellipse(ax - 6, ay - 6, 4.2, 6, 0.4, 0, Math.PI * 2);
+      ctx.ellipse(ax - 5.5, ay - 5.5, 4, 5.6, 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.strokeStyle = "#6e4a2f";
     ctx.lineWidth = 2.6;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(ax, ay - 13);
-    ctx.quadraticCurveTo(ax + 2, ay - 19, ax + 6, ay - 21);
+    ctx.moveTo(ax, ay - 12);
+    ctx.quadraticCurveTo(ax + 2, ay - 18, ax + 6, ay - 20);
     ctx.stroke();
     ctx.fillStyle = sh.poison ? "#7a7a52" : "#4e9e3f";
     ctx.save();
-    ctx.translate(ax + 10, ay - 19);
+    ctx.translate(ax + 9.5, ay - 18);
     ctx.rotate(sh.poison ? 0.35 : -0.45);
     ctx.beginPath();
-    ctx.ellipse(0, 0, 7.5, 3.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 7, 3.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     // 下の青いライン
