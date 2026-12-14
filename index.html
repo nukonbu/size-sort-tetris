@@ -21,7 +21,7 @@
   }
   header {
     width: 100%;
-    max-width: 1080px;
+    max-width: 1280px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -44,7 +44,7 @@
   }
   button:hover { background: #383e52; }
   button:active { background: #454b60; }
-  #wrap { width: 100%; max-width: 1080px; }
+  #wrap { width: 100%; max-width: 1280px; }
   canvas {
     display: block;
     width: 100%;
@@ -56,7 +56,7 @@
   }
   #help {
     width: 100%;
-    max-width: 1080px;
+    max-width: 1280px;
     margin-top: 12px;
     font-size: 14px;
     line-height: 1.9;
@@ -82,10 +82,10 @@
   <button id="pauseBtn" type="button">一時停止</button>
   <button id="restartBtn" type="button">はじめから</button>
 </header>
-<div id="wrap"><canvas id="game" width="1080" height="780"></canvas></div>
+<div id="wrap"><canvas id="game" width="1280" height="780"></canvas></div>
 <div id="help">
   <span id="rotate-note">横向き画面がおすすめです。</span>
-  右のストックを<b>上にスワイプ</b>するとコンベアに乗り、ピースの大きさのレーンへ運ばれます。
+  右のストック（2列×4段）を<b>上にスワイプ</b>するとコンベアに乗り、ピースの大きさのレーンへ運ばれます。<b>大きさは落ちるまで分かりません</b>（形だけ見えます）。
   <b>右にスワイプ</b>するとランダムなピースに交換されます。
   レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
   キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
@@ -96,18 +96,20 @@
 "use strict";
 
 // ---------- 定数 ----------
-const W = 1080, H = 780;
+const W = 1280, H = 780;
 const LANE_W = 192, LANE_H = 420, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 738;
-const STOCK_X = 848, STOCK_W = 214, SLOT_Y0 = 168, SLOT_H = 132, SLOT_GAP = 14;
+const STOCK_X = 848, STOCK_COLS = 2, STOCK_ROWS = 4;
+const SLOT_W = 201, SLOT_H = 132, SLOT_GAP_X = 12, SLOT_GAP_Y = 14, SLOT_Y0 = 168;
 const BELT_Y = 96, BELT_H = 44, BELT_CY = BELT_Y + BELT_H / 2;
-const STOCK_CX = STOCK_X + STOCK_W / 2;
+// ストックとコンベア上では全ピース同じ表示サイズ。大きさはレーンに落ちるまで分からない
+const STOCK_CELL = 27;
 
 // 左から 小・中・大・特大（右から見れば特大・大・中・小）
 const SIZES = [
-  { name: "小",   cols: 8, rows: 14, accent: "#3ecf6e", stockCell: 15 },
-  { name: "中",   cols: 6, rows: 12, accent: "#3ea6e0", stockCell: 19 },
-  { name: "大",   cols: 5, rows: 11, accent: "#f08c28", stockCell: 23 },
-  { name: "特大", cols: 4, rows: 10, accent: "#e84a6e", stockCell: 28 },
+  { name: "小",   cols: 8, rows: 14, accent: "#3ecf6e" },
+  { name: "中",   cols: 6, rows: 12, accent: "#3ea6e0" },
+  { name: "大",   cols: 5, rows: 11, accent: "#f08c28" },
+  { name: "特大", cols: 4, rows: 10, accent: "#e84a6e" },
 ];
 
 const SHAPES = {
@@ -131,7 +133,9 @@ function laneCellW(i) { return LANE_W / SIZES[i].cols; }
 function laneCellH(i) { return LANE_H / SIZES[i].rows; }
 function laneTop(i) { return LANE_BOTTOM - LANE_H; }
 function laneCX(i) { return laneX(i) + LANE_W / 2; }
-function slotY(i) { return SLOT_Y0 + i * (SLOT_H + SLOT_GAP); }
+function slotX(i) { return STOCK_X + (i % STOCK_COLS) * (SLOT_W + SLOT_GAP_X); }
+function slotY(i) { return SLOT_Y0 + Math.floor(i / STOCK_COLS) * (SLOT_H + SLOT_GAP_Y); }
+function slotCX(i) { return slotX(i) + SLOT_W / 2; }
 function slotCY(i) { return slotY(i) + SLOT_H / 2; }
 
 function randomPiece(exclude) {
@@ -150,7 +154,7 @@ function reset() {
     grid: Array.from({ length: s.rows }, () => Array(s.cols).fill(null)),
     active: null,
   }));
-  stock = [0, 1, 2, 3].map(() => ({ piece: randomPiece(), refill: 0, slideIn: 0, dx: 0, dy: 0 }));
+  stock = Array.from({ length: STOCK_COLS * STOCK_ROWS }, () => ({ piece: randomPiece(), refill: 0, slideIn: 0, dx: 0, dy: 0 }));
   conveyor = [];
   score = 0; lines = 0; level = 1;
   paused = false; gameOver = false; gameOverReason = ""; spawnSeq = 0; beltOffset = 0; elapsedSec = 0;
@@ -276,7 +280,7 @@ function sendToConveyor(slotIdx) {
   if (!slot.piece || paused || gameOver) return;
   conveyor.push({
     piece: slot.piece,
-    x: STOCK_CX, y: slotCY(slotIdx),
+    x: slotCX(slotIdx), y: slotCY(slotIdx),
     phase: "lift",
   });
   slot.piece = null;
@@ -527,34 +531,26 @@ function draw() {
   ctx.fillStyle = "#8b91a5";
   ctx.font = "bold 17px sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("ストック（↑送る →交換）", STOCK_X, SLOT_Y0 - 14);
+  ctx.fillText("ストック（↑送る →交換／大きさは秘密）", STOCK_X, SLOT_Y0 - 14);
   stock.forEach((slot, i) => {
-    const y = slotY(i);
+    const x = slotX(i), y = slotY(i);
     ctx.fillStyle = "#262b3a";
-    roundRect(STOCK_X, y, STOCK_W, SLOT_H, 10);
+    roundRect(x, y, SLOT_W, SLOT_H, 10);
     ctx.fill();
     if (slot.piece) {
-      const accent = SIZES[slot.piece.size].accent;
-      ctx.strokeStyle = accent;
+      // 大きさで色分けしない。枠は全ピース共通
+      ctx.strokeStyle = "#454b60";
       ctx.lineWidth = 2.5;
       ctx.stroke();
       const slideX = slot.slideIn * 70;
       const alpha = 1 - slot.slideIn * 0.6;
       drawPieceCentered(
         slot.piece,
-        STOCK_CX + slot.dx + slideX,
-        slotCY(i) + slot.dy + 6,
-        SIZES[slot.piece.size].stockCell,
+        slotCX(i) + slot.dx + slideX,
+        slotCY(i) + slot.dy,
+        STOCK_CELL,
         alpha
       );
-      // 大きさバッジ
-      ctx.fillStyle = accent;
-      roundRect(STOCK_X + 8, y + 8, 52, 26, 13);
-      ctx.fill();
-      ctx.fillStyle = "#14161f";
-      ctx.font = "bold 16px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(SIZES[slot.piece.size].name, STOCK_X + 34, y + 27);
     } else {
       ctx.strokeStyle = "#3a4054";
       ctx.lineWidth = 2;
@@ -562,7 +558,7 @@ function draw() {
       ctx.fillStyle = "#6b7186";
       ctx.font = "15px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("補充中…", STOCK_CX, slotCY(i) + 5);
+      ctx.fillText("補充中…", slotCX(i), slotCY(i) + 5);
     }
   });
 
@@ -570,9 +566,8 @@ function draw() {
   const waitCount = {};
   for (const item of conveyor) {
     const cell = item.phase === "drop"
-      ? SIZES[item.piece.size].stockCell +
-        (laneCellW(item.piece.size) - SIZES[item.piece.size].stockCell) * 0.7
-      : SIZES[item.piece.size].stockCell;
+      ? STOCK_CELL + (laneCellW(item.piece.size) - STOCK_CELL) * 0.7
+      : STOCK_CELL;
     // 同じレーンで待つピースは少しずつずらして重なりを避ける
     let yOff = 0;
     if (item.phase === "wait") {
@@ -581,10 +576,6 @@ function draw() {
       yOff = -n * 14;
     }
     drawPieceCentered(item.piece, item.x, item.y + yOff, cell);
-    ctx.fillStyle = SIZES[item.piece.size].accent;
-    ctx.font = "bold 14px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(SIZES[item.piece.size].name, item.x, item.y + yOff - cell * 1.35);
   }
 
   // オーバーレイ
@@ -631,9 +622,9 @@ function canvasPos(e) {
   };
 }
 function stockAt(p) {
-  if (p.x < STOCK_X || p.x > STOCK_X + STOCK_W) return -1;
-  for (let i = 0; i < 4; i++) {
-    if (p.y >= slotY(i) && p.y <= slotY(i) + SLOT_H) return i;
+  for (let i = 0; i < stock.length; i++) {
+    if (p.x >= slotX(i) && p.x <= slotX(i) + SLOT_W &&
+        p.y >= slotY(i) && p.y <= slotY(i) + SLOT_H) return i;
   }
   return -1;
 }
@@ -758,7 +749,7 @@ window.__game = {
   get gameOver() { return gameOver; },
   get gameOverReason() { return gameOverReason; },
   get elapsedSec() { return elapsedSec; },
-  laneTop, laneCellW, laneCellH, formatTime,
+  laneTop, laneCellW, laneCellH, formatTime, slotX, slotY,
   sendToConveyor, reroll, tryMove, tryRotate, reset, SIZES,
 };
 </script>
