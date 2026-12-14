@@ -76,9 +76,9 @@
 <body>
 <header>
   <h1>SORTFALL <span style="font-size:15px;color:#aab">ソートフォール</span></h1>
-  <span class="stat">スコア<b id="score">0</b></span>
+  <span class="stat">販売金額<b id="score">￥0</b></span>
   <span class="stat">ライン<b id="lines">0</b></span>
-  <span class="stat">ベスト<b id="best">0</b></span>
+  <span class="stat">ベスト<b id="best">￥0</b></span>
   <span class="stat">経過時間<b id="time">0:00</b></span>
   <span class="stat">評価<b id="eval">50</b></span>
   <span class="spacer"></span>
@@ -146,7 +146,8 @@ const SHAPE_KEYS = Object.keys(SHAPES);
 
 // ---------- 状態 ----------
 let lanes, stock, conveyor, score, lines, level, best, paused, gameOver, gameOverReason, spawnSeq, beltTravel, elapsedSec, stockZ;
-best = Number(localStorage.getItem("sortfallBest") || localStorage.getItem("sizeSortTetrisBest") || 0);
+best = Number(localStorage.getItem("sortfallBestYen") || 0);
+function yen(n) { return "￥" + n.toLocaleString("ja-JP"); }
 // モード：無限（今まで通り補充され続ける）／ステージ（数が決まっていて、全部選果したらクリア）
 let mode = localStorage.getItem("sortfallMode") || "endless";
 let stage = Math.max(1, Number(localStorage.getItem("sortfallStage") || 1));
@@ -417,7 +418,7 @@ function clearLines(i) {
     });
     saveEval();
     lines += fullRows.length;
-    score += fullRows.length * fullRows.length * s.cols * 10 * combo;
+    score += fullRows.length * fullRows.length * s.cols * 500 * combo; // 1箱ぶんの販売金額
     shiftRowsDown(i, fullRows);
   }
   if (combo > 0) {
@@ -433,7 +434,7 @@ function endGame(reason) {
   gameOverReason = reason || "";
   if (score > best) {
     best = score;
-    localStorage.setItem("sortfallBest", String(best));
+    localStorage.setItem("sortfallBestYen", String(best));
   }
   updateHud();
 }
@@ -689,8 +690,8 @@ function update(dt) {
       stock.every(it => !it.piece) && conveyor.length === 0 &&
       lanes.every(l => l.actives.length === 0)) {
     stageCleared = true;
-    score += 500 * stage;
-    if (score > best) { best = score; localStorage.setItem("sortfallBest", String(best)); }
+    score += 5000 * stage;
+    if (score > best) { best = score; localStorage.setItem("sortfallBestYen", String(best)); }
     unlockedStage = Math.max(unlockedStage, stage + 1);
     saveProgress();
     updateHud();
@@ -1274,8 +1275,8 @@ function draw() {
     ctx.fillText(stageCleared ? "ステージ" + stage + " クリア！" : gameOver ? "ゲームオーバー" : "一時停止中", W / 2, H / 2 - 20);
     ctx.font = "24px sans-serif";
     ctx.fillText(
-      stageCleared ? "スコア " + score + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　上の「次のステージへ」からどうぞ"
-        : gameOver ? "スコア " + score + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　「はじめから」で再挑戦" : "「再開」で続きから",
+      stageCleared ? "販売金額 " + yen(score) + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　上の「次のステージへ」からどうぞ"
+        : gameOver ? "販売金額 " + yen(score) + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　「はじめから」で再挑戦" : "「再開」で続きから",
       W / 2, H / 2 + 34
     );
     if (gameOver && gameOverReason) {
@@ -1292,9 +1293,9 @@ function formatTime(sec) {
   return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
 }
 function updateHud() {
-  document.getElementById("score").textContent = score;
+  document.getElementById("score").textContent = yen(score);
   document.getElementById("lines").textContent = lines;
-  document.getElementById("best").textContent = Math.max(best, score);
+  document.getElementById("best").textContent = yen(Math.max(best, score));
   document.getElementById("time").textContent = formatTime(elapsedSec);
   document.getElementById("eval").textContent = evaluation;
   const inStage = mode === "stage";
@@ -1439,7 +1440,7 @@ canvas.addEventListener("pointermove", e => {
     // 下方向のみ（上には動かない）
     while (drag.accY >= cellH * 0.7) {
       if (!tryMove(i, drag.piece, 0, 1)) { drag.accY = 0; break; }
-      score += 1; updateHud();
+      score += 10; updateHud();
       drag.accY -= cellH * 0.7;
     }
     if (drag.accY < 0) drag.accY = 0;
@@ -1509,7 +1510,7 @@ document.addEventListener("keydown", e => {
   if (k === "ArrowLeft" || k === "a" || k === "A") { tryMove(i, a, -1, 0); e.preventDefault(); }
   else if (k === "ArrowRight" || k === "d" || k === "D") { tryMove(i, a, 1, 0); e.preventDefault(); }
   else if (k === "ArrowDown" || k === "s" || k === "S") {
-    if (tryMove(i, a, 0, 1)) { score += 1; updateHud(); }
+    if (tryMove(i, a, 0, 1)) { score += 10; updateHud(); }
     e.preventDefault();
   }
   // 上方向（ArrowUp / W）は仕様どおり何もしない
