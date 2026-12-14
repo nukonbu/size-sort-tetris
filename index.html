@@ -53,6 +53,16 @@
   #overlayNextBtn { background: #f07d1a; border-color: #ffb066; color: #fff; font-weight: bold; }
   #score { display: inline-block; min-width: 5.5em; }
   #score.rolling { color: #ffd75e; transform: translateY(-1px); }
+  .stat { position: relative; }
+  #scorePlus { position: absolute; left: 0; top: 100%; color: #f07d1a;
+    font-weight: bold; font-size: 18px; white-space: nowrap; opacity: 0; pointer-events: none; }
+  #scorePlus.show { animation: scorePlusFloat 1.6s ease-out forwards; }
+  @keyframes scorePlusFloat {
+    0% { opacity: 0; transform: translateY(6px); }
+    15% { opacity: 1; transform: translateY(0); }
+    70% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-14px); }
+  }
   canvas {
     display: block;
     width: 100%;
@@ -81,7 +91,7 @@
 </head>
 <body>
 <header>
-    <span class="stat">販売金額<b id="score">￥0</b></span>
+    <span class="stat">販売金額<b id="score">￥0</b><span id="scorePlus"></span></span>
   <span class="stat">ライン<b id="lines">0</b></span>
   <span class="stat">ベスト<b id="best">￥0</b></span>
   <span class="stat">経過時間<b id="time">0:00</b></span>
@@ -154,7 +164,7 @@ const SHAPES = {
 const SHAPE_KEYS = Object.keys(SHAPES);
 
 // ---------- 状態 ----------
-let lanes, stock, conveyor, score, displayedScore = 0, lines, level, best, paused, gameOver, gameOverReason, spawnSeq, beltTravel, elapsedSec, stockZ;
+let lanes, stock, conveyor, score, displayedScore = 0, lastScore = 0, lines, level, best, paused, gameOver, gameOverReason, spawnSeq, beltTravel, elapsedSec, stockZ;
 best = Number(localStorage.getItem("sortfallBestYen") || 0);
 function yen(n) { return "￥" + n.toLocaleString("ja-JP"); }
 // モード：無限（今まで通り補充され続ける）／ステージ（数が決まっていて、全部選果したらクリア）
@@ -282,7 +292,7 @@ function reset() {
   mouse = null;
   mouseTimer = 8 + Math.random() * 8;
   if (evaluation < 0) { evaluation = 30; saveEval(); }
-  score = 0; displayedScore = 0; lines = 0; level = 1;
+  score = 0; displayedScore = 0; lastScore = 0; lines = 0; level = 1;
   paused = false; gameOver = false; gameOverReason = ""; spawnSeq = 0; beltTravel = 0; elapsedSec = 0;
   document.getElementById("pauseBtn").textContent = "一時停止";
   updateHud();
@@ -1558,6 +1568,14 @@ function frame(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   update(dt);
+  if (score > lastScore) {
+    const plusEl = document.getElementById("scorePlus");
+    plusEl.textContent = "+" + yen(score - lastScore);
+    plusEl.classList.remove("show");
+    void plusEl.offsetWidth; // アニメーションを最初から
+    plusEl.classList.add("show");
+    lastScore = score;
+  }
   if (displayedScore !== score) {
     const diff = score - displayedScore;
     const stepAmt = Math.max(2500, Math.abs(diff) * 2.2) * dt;
