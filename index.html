@@ -110,7 +110,8 @@
 const W = 1280, H = 940;
 const LANE_W = 192, LANE_H = 420, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 738;
 // ストックは整然とした枠ではなく「おもちゃ箱」。ピースが散らかって重なっている
-const BOX = { x: 848, y: 168, w: 414, h: 570 };
+const BOX = { x: 848, y: 168, w: 414, h: 756 }; // ストックは画面の下まで
+const LANE_AREA_W = 822; // レーン4本分の幅（出荷コンベアとネズミの段はここまで）
 const STOCK_COUNT = 16;
 const BELT_Y = 96, BELT_H = 44, BELT_CY = BELT_Y + BELT_H / 2;
 const SHIP_Y = 754, SHIP_H = 48;          // レーンの下の出荷コンベア
@@ -255,7 +256,7 @@ function reset() {
     const item = {
       piece: i < initialCount ? randomPiece() : null, refill: 0, toss: null,
       x: BOX.x + 64 + (i % 4) * 96 + (Math.random() * 2 - 1) * 36,
-      y: BOX.y + 74 + Math.floor(i / 4) * 142 + (Math.random() * 2 - 1) * 34,
+      y: BOX.y + 88 + Math.floor(i / 4) * 188 + (Math.random() * 2 - 1) * 38,
       angle: randomAngle(),
       z: ++stockZ,
     };
@@ -411,7 +412,7 @@ function clearLines(i) {
     combo++;
     fullRows.forEach((y, k) => {
       const poisoned = grid[y].includes(APPLE.poison);
-      shipments.push({ x: laneCX(i) - k * 104, poison: poisoned });
+      shipments.push({ x: laneCX(i) + k * 104, poison: poisoned });
       evaluation = poisoned ? evaluation - 8 : Math.min(100, evaluation + 2);
     });
     saveEval();
@@ -486,7 +487,7 @@ function lockedCells(poisonWanted) {
 }
 function summonMouse() {
   mouse = {
-    x: 130 + Math.random() * (W - 260),
+    x: 110 + Math.random() * (LANE_AREA_W - 180), // レーンの下だけに顔を出す
     phase: "rise", t: 0,
     actionAt: 2.6 + Math.random() * 1.6, acted: false,
     target: null, taps: 0, flinch: 0,
@@ -577,9 +578,9 @@ function update(dt) {
   if (paused || gameOver || stageCleared) return;
   elapsedSec += dt;
   beltTravel += dt * 300; // 右から左へ流れる
-  // 出荷ダンボールは右へ流れていく
-  for (const sh of shipments) sh.x += dt * 175;
-  shipments = shipments.filter(sh => sh.x < W + 90);
+  // 出荷ダンボールは左へ流れていく
+  for (const sh of shipments) sh.x -= dt * 175;
+  shipments = shipments.filter(sh => sh.x > -90);
   for (const a of cellAnims) a.t += dt;
   cellAnims = cellAnims.filter(a => a.t < a.dur);
   updateMouse(dt);
@@ -1050,9 +1051,9 @@ function draw() {
     drawPieceCentered(item.piece, item.x, item.y + yOff, cell);
   }
 
-  // 出荷コンベア（レーンの下、右へ流れる）
+  // 出荷コンベア（レーンの下だけ、左へ流れる）
   ctx.fillStyle = "#2e3345";
-  roundRect(12, SHIP_Y, W - 24, SHIP_H, 10);
+  roundRect(12, SHIP_Y, LANE_AREA_W, SHIP_H, 10);
   ctx.fill();
   ctx.strokeStyle = "#454b60";
   ctx.lineWidth = 2;
@@ -1061,11 +1062,11 @@ function draw() {
   ctx.lineWidth = 5;
   ctx.lineCap = "round";
   const shipOff = beltTravel % 64;
-  for (let cx = 30 - 64 + shipOff; cx < W - 30; cx += 64) {
+  for (let cx = 30 - shipOff; cx < LANE_AREA_W; cx += 64) {
     ctx.beginPath();
-    ctx.moveTo(cx, SHIP_Y + 12);
-    ctx.lineTo(cx + 16, SHIP_Y + SHIP_H / 2);
-    ctx.lineTo(cx, SHIP_Y + SHIP_H - 12);
+    ctx.moveTo(cx + 16, SHIP_Y + 12);
+    ctx.lineTo(cx, SHIP_Y + SHIP_H / 2);
+    ctx.lineTo(cx + 16, SHIP_Y + SHIP_H - 12);
     ctx.stroke();
   }
   // ダンボール
@@ -1110,7 +1111,7 @@ function draw() {
 
   // ネズミの段
   ctx.fillStyle = "#20242f";
-  roundRect(12, SHIP_Y + SHIP_H + 10, W - 24, H - SHIP_Y - SHIP_H - 22, 10);
+  roundRect(12, SHIP_Y + SHIP_H + 10, LANE_AREA_W, H - SHIP_Y - SHIP_H - 22, 10);
   ctx.fill();
   if (mouse) {
     const rise = mouse.phase === "rise" ? mouse.t / 0.5
