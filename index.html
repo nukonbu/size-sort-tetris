@@ -80,6 +80,7 @@
   <span class="stat">ライン<b id="lines">0</b></span>
   <span class="stat">ベスト<b id="best">0</b></span>
   <span class="stat">経過時間<b id="time">0:00</b></span>
+  <span class="stat">評価<b id="eval">50</b></span>
   <span class="spacer"></span>
   <button id="endlessBtn" type="button">無限</button>
   <button id="stageBtn" type="button">ステージ</button>
@@ -91,26 +92,29 @@
   <button id="pauseBtn" type="button">一時停止</button>
   <button id="restartBtn" type="button">はじめから</button>
 </header>
-<div id="wrap"><canvas id="game" width="1280" height="780"></canvas></div>
+<div id="wrap"><canvas id="game" width="1280" height="940"></canvas></div>
 <div id="help">
   <span id="rotate-note">横向き画面がおすすめです。</span>
   右のおもちゃ箱は<b>ドラッグで掘って</b>、欲しいピースを探してください。ピースを<b>箱の上へ引っ張り出すか、上にフリック</b>するとコンベアに乗り、大きさのレーンへ運ばれます。大きさの表示はないので、<b>ピース自体の大きさを目検討</b>してください。
   <b>右にフリック</b>するとランダムなピースに交換されます。
   レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
   キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
-  横一列が揃うと消えます。<b>無限モード</b>はストックが補充され続けます。<b>ステージモード</b>はステージごとにピースの数が決まっていて、全部選果し終わるとステージクリアです。行き先レーンに落下中のピースがいても、空いている場所があればそこへ落ちます。落とす場所が無くなったらゲームオーバーです。
+  レーンに入ったピースは<b>1マスだけ毒りんご</b>になります。毒りんごは接地しても<b>ドラッグで自由に動かせて</b>（上方向も可）、下に顔を出す<b>ネズミに食わせる</b>と倒れます。ネズミは放っておくとりんごをかじって毒りんごに変えますが、自分から毒りんごを食べて倒れることもあります。
+  横一列が揃うと下のコンベアへ<b>ダンボールで出荷</b>されます。毒りんご込みの一列は毒マーク付きで<b>評価が下がります</b>（評価はステージをまたいで引き継がれ、マイナスでゲームオーバー）。<b>無限モード</b>はストックが補充され続けます。<b>ステージモード</b>はステージごとにピースの数が決まっていて、全部選果し終わるとステージクリアです。行き先レーンに落下中のピースがいても、空いている場所があればそこへ落ちます。落とす場所が無くなったらゲームオーバーです。
 </div>
 
 <script>
 "use strict";
 
 // ---------- 定数 ----------
-const W = 1280, H = 780;
+const W = 1280, H = 940;
 const LANE_W = 192, LANE_H = 420, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 738;
 // ストックは整然とした枠ではなく「おもちゃ箱」。ピースが散らかって重なっている
 const BOX = { x: 848, y: 168, w: 414, h: 570 };
 const STOCK_COUNT = 16;
 const BELT_Y = 96, BELT_H = 44, BELT_CY = BELT_Y + BELT_H / 2;
+const SHIP_Y = 754, SHIP_H = 48;          // レーンの下の出荷コンベア
+const MOUSE_Y = 862;                      // さらに下、ネズミが出る段
 // ストックでは原寸（レーンのセル幅）で表示する。枠や文字はないので、大きさは目検討で読む
 // コンベア上はベルトの高さに合わせて一律に縮小するが、大小の比率はそのまま
 
@@ -122,19 +126,19 @@ const SIZES = [
   { name: "特大", cols: 4, rows: 10, accent: "#e84a6e" },
 ];
 
-// ピースは3〜5個のりんごの房10種。色は赤・青・黄・毒の4種
+// ピースは3〜5個の赤りんごの房10種。レーンに入ると1マスだけ毒りんごになる
 const APPLE = { red: "#d93a3a", green: "#7ac74f", yellow: "#f2c230", poison: "#5e3a8c" };
 const SHAPES = {
   shard:  { m: [[1,1,1]],                       color: APPLE.red },    // 3
-  corner: { m: [[1,0],[1,1]],                   color: APPLE.green },  // 3
-  block:  { m: [[1,1],[1,1]],                   color: APPLE.yellow }, // 4
-  fang:   { m: [[1,1,1],[0,1,0]],               color: APPLE.poison }, // 4
+  corner: { m: [[1,0],[1,1]],                   color: APPLE.red },  // 3
+  block:  { m: [[1,1],[1,1]],                   color: APPLE.red }, // 4
+  fang:   { m: [[1,1,1],[0,1,0]],               color: APPLE.red }, // 4
   stair:  { m: [[1,1,0],[0,1,1],[0,0,1]],       color: APPLE.red },    // 5
-  hook:   { m: [[1,0,0],[1,0,0],[1,1,1]],       color: APPLE.green },  // 5
-  cross:  { m: [[0,1,0],[1,1,1],[0,1,0]],       color: APPLE.yellow }, // 5
-  cup:    { m: [[1,0,1],[1,1,1]],               color: APPLE.poison }, // 5
+  hook:   { m: [[1,0,0],[1,0,0],[1,1,1]],       color: APPLE.red },  // 5
+  cross:  { m: [[0,1,0],[1,1,1],[0,1,0]],       color: APPLE.red }, // 5
+  cup:    { m: [[1,0,1],[1,1,1]],               color: APPLE.red }, // 5
   slab:   { m: [[1,1],[1,1],[1,0]],             color: APPLE.red },    // 5
-  spire:  { m: [[1,1,1],[0,1,0],[0,1,0]],       color: APPLE.green },  // 5
+  spire:  { m: [[1,1,1],[0,1,0],[0,1,0]],       color: APPLE.red },  // 5
 };
 const SHAPE_KEYS = Object.keys(SHAPES);
 
@@ -151,6 +155,12 @@ function remainingPieces() {
   if (mode !== "stage") return 0;
   return stock.filter(it => it.piece).length + Math.max(0, stageTotal - stageSpawned);
 }
+// 評価値：ステージをまたいで引き継がれる。マイナスでゲームオーバー
+let evaluation = Number(localStorage.getItem("sortfallEval") ?? 50);
+let shipments = [];   // 出荷コンベア上のダンボール
+let mouse = null;     // 下の段のネズミ
+let mouseTimer = 8 + Math.random() * 8;
+function saveEval() { localStorage.setItem("sortfallEval", String(evaluation)); }
 function saveProgress() {
   localStorage.setItem("sortfallMode", mode);
   localStorage.setItem("sortfallStage", String(stage));
@@ -254,6 +264,10 @@ function reset() {
   stock.forEach(item => { item.z = Math.random() * 100; });
   stockZ = 100;
   conveyor = [];
+  shipments = [];
+  mouse = null;
+  mouseTimer = 8 + Math.random() * 8;
+  if (evaluation < 0) { evaluation = 50; saveEval(); }
   score = 0; lines = 0; level = 1;
   paused = false; gameOver = false; gameOverReason = ""; spawnSeq = 0; beltTravel = 0; elapsedSec = 0;
   document.getElementById("pauseBtn").textContent = "一時停止";
@@ -335,6 +349,9 @@ function findSpawn(laneIdx, m) {
 function spawnActive(item) {
   const i = item.piece.size;
   const m = SHAPES[item.piece.shape].m.map(r => r.slice());
+  const filled = cellsOf(m);
+  const [pcx, pcy] = filled[Math.floor(Math.random() * filled.length)];
+  m[pcy][pcx] = 2; // ランダムな1マスが毒りんごになる
   // 落下中ピースがいても、空いている場所があればそこへ落とす
   const pos = findSpawn(i, m);
   if (!pos) { endGame(SIZES[i].name + "レーンに落とす場所がなかった"); return; }
@@ -351,7 +368,7 @@ function lockActive(i, a) {
   for (const [cx, cy] of cellsOf(a.m)) {
     const x = a.x + cx, y = a.y + cy;
     if (y < 0) { aboveTop = true; continue; }
-    grid[y][x] = SHAPES[a.piece.shape].color;
+    grid[y][x] = a.m[cy][cx] === 2 ? APPLE.poison : APPLE.red;
   }
   lanes[i].actives = lanes[i].actives.filter(o => o !== a);
   if (aboveTop) { endGame("レーンが天井まで積み上がった"); return; }
@@ -364,6 +381,12 @@ function lockActive(i, a) {
     }
     if (!fullRows.length) break;
     combo++;
+    fullRows.forEach((y, k) => {
+      const poisoned = grid[y].includes(APPLE.poison);
+      shipments.push({ x: laneCX(i) - k * 104, poison: poisoned });
+      evaluation = poisoned ? evaluation - 8 : Math.min(100, evaluation + 2);
+    });
+    saveEval();
     for (const y of fullRows) grid[y] = Array(s.cols).fill(null);
     lines += fullRows.length;
     score += fullRows.length * fullRows.length * s.cols * 10 * combo;
@@ -380,6 +403,7 @@ function lockActive(i, a) {
   }
   if (combo > 0) level = 1 + Math.floor(lines / 10);
   updateHud();
+  if (evaluation < 0) endGame("評価がマイナスになった");
 }
 
 function endGame(reason) {
@@ -431,11 +455,76 @@ function reroll(idx) {
   tossIn(item, BOX.x + BOX.w + 70, item.y); // 右から放り込む
 }
 
+// ---------- ネズミ ----------
+function lockedCells(poisonWanted) {
+  const out = [];
+  lanes.forEach((lane, i) => lane.grid.forEach((row, y) => row.forEach((c, x) => {
+    if (c && (c === APPLE.poison) === poisonWanted) out.push({ lane: i, x, y });
+  })));
+  return out;
+}
+function summonMouse() {
+  mouse = {
+    x: 130 + Math.random() * (W - 260),
+    phase: "rise", t: 0,
+    actionAt: 2.2 + Math.random() * 1.6, acted: false,
+  };
+}
+function killMouse() {
+  if (mouse && (mouse.phase === "rise" || mouse.phase === "stay")) {
+    mouse.phase = "dead"; mouse.t = 0;
+  }
+}
+function feedPoisonToMouse() {
+  if (!mouse || (mouse.phase !== "rise" && mouse.phase !== "stay")) return false;
+  killMouse(); // 毒りんごを食べてコロっと倒れる
+  return true;
+}
+function updateMouse(dt) {
+  if (!mouse) {
+    mouseTimer -= dt;
+    if (mouseTimer <= 0) summonMouse();
+    return;
+  }
+  mouse.t += dt;
+  if (mouse.phase === "rise" && mouse.t >= 0.5) { mouse.phase = "stay"; mouse.t = 0; }
+  else if (mouse.phase === "stay") {
+    if (!mouse.acted && mouse.t >= mouse.actionAt) {
+      mouse.acted = true;
+      const poisons = lockedCells(true);
+      const normals = lockedCells(false);
+      if (poisons.length && Math.random() < 0.35) {
+        // 自分から毒りんごを食べて倒れる
+        const c = poisons[Math.floor(Math.random() * poisons.length)];
+        lanes[c.lane].grid[c.y][c.x] = null;
+        killMouse();
+      } else if (normals.length) {
+        // りんごを1マスかじる。かじられた実は毒りんごになる
+        const c = normals[Math.floor(Math.random() * normals.length)];
+        lanes[c.lane].grid[c.y][c.x] = APPLE.poison;
+        mouse.phase = "leave"; mouse.t = 0;
+      } else {
+        mouse.phase = "leave"; mouse.t = 0;
+      }
+    } else if (mouse.t > 7) { mouse.phase = "leave"; mouse.t = 0; }
+  }
+  else if (mouse.phase === "dead" && mouse.t > 1.5) {
+    mouse = null; mouseTimer = 14 + Math.random() * 14;
+  }
+  else if (mouse.phase === "leave" && mouse.t > 0.6) {
+    mouse = null; mouseTimer = 14 + Math.random() * 14;
+  }
+}
+
 // ---------- 更新 ----------
 function update(dt) {
   if (paused || gameOver || stageCleared) return;
   elapsedSec += dt;
   beltTravel += dt * 300; // 右から左へ流れる
+  // 出荷ダンボールは右へ流れていく
+  for (const sh of shipments) sh.x += dt * 175;
+  shipments = shipments.filter(sh => sh.x < W + 90);
+  updateMouse(dt);
 
   // おもちゃ箱：補充は上から放り込み、着地で周りを押しのける
   for (const item of stock) {
@@ -732,7 +821,7 @@ function draw() {
         }
       }
       for (const [cx, cy] of cellsOf(a.m)) {
-        drawBlock(x + (a.x + cx) * cellW, top + (a.y + cy) * cellH, cellW, cellH, SHAPES[a.piece.shape].color);
+        drawBlock(x + (a.x + cx) * cellW, top + (a.y + cy) * cellH, cellW, cellH, a.m[cy][cx] === 2 ? APPLE.poison : APPLE.red);
       }
       // キーボード対象の枠
       if (kbTarget && kbTarget.piece === a) {
@@ -834,6 +923,143 @@ function draw() {
     drawPieceCentered(item.piece, item.x, item.y + yOff, cell);
   }
 
+  // 出荷コンベア（レーンの下、右へ流れる）
+  ctx.fillStyle = "#2e3345";
+  roundRect(12, SHIP_Y, W - 24, SHIP_H, 10);
+  ctx.fill();
+  ctx.strokeStyle = "#454b60";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.28)";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  const shipOff = beltTravel % 64;
+  for (let cx = 30 - 64 + shipOff; cx < W - 30; cx += 64) {
+    ctx.beginPath();
+    ctx.moveTo(cx, SHIP_Y + 12);
+    ctx.lineTo(cx + 16, SHIP_Y + SHIP_H / 2);
+    ctx.lineTo(cx, SHIP_Y + SHIP_H - 12);
+    ctx.stroke();
+  }
+  // ダンボール
+  for (const sh of shipments) {
+    const bx = sh.x - 44, by = SHIP_Y - 34;
+    // 上からのぞくりんご
+    for (const ax of [-24, 0, 24]) {
+      ctx.fillStyle = APPLE.red;
+      ctx.beginPath();
+      ctx.arc(sh.x + ax, by + 4, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#6e4a2f";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sh.x + ax, by - 8);
+      ctx.lineTo(sh.x + ax + 3, by - 15);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#b98a56";
+    roundRect(bx, by, 88, 62, 4);
+    ctx.fill();
+    ctx.fillStyle = "#a37a49";
+    ctx.fillRect(bx, by, 88, 14);
+    ctx.strokeStyle = "rgba(90,60,30,0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sh.x, by); ctx.lineTo(sh.x, by + 62);
+    ctx.moveTo(bx, by + 14); ctx.lineTo(bx + 88, by + 14);
+    ctx.stroke();
+    if (sh.poison) {
+      // 毒りんごマーク
+      ctx.fillStyle = APPLE.poison;
+      ctx.beginPath();
+      ctx.arc(sh.x + 26, by + 40, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#dfffc8";
+      ctx.font = "bold 17px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("☠", sh.x + 26, by + 46);
+    }
+  }
+
+  // ネズミの段
+  ctx.fillStyle = "#20242f";
+  roundRect(12, SHIP_Y + SHIP_H + 10, W - 24, H - SHIP_Y - SHIP_H - 22, 10);
+  ctx.fill();
+  if (mouse) {
+    const rise = mouse.phase === "rise" ? mouse.t / 0.5
+      : mouse.phase === "leave" ? Math.max(0, 1 - mouse.t / 0.6)
+      : mouse.phase === "dead" ? Math.max(0, 1 - Math.max(0, mouse.t - 0.8) / 0.7)
+      : 1;
+    const hy = MOUSE_Y + 52 - rise * 56; // 顔を出す高さ
+    // 穴
+    ctx.fillStyle = "#101218";
+    ctx.beginPath();
+    ctx.ellipse(mouse.x, MOUSE_Y + 52, 58, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(mouse.x, hy);
+    if (mouse.phase === "dead") ctx.rotate(-1.35 * Math.min(1, mouse.t * 3)); // コロっと倒れる
+    // しっぽ
+    ctx.strokeStyle = "#c9a0a8";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-34, 22);
+    ctx.quadraticCurveTo(-78, 30, -92, 2);
+    ctx.stroke();
+    // 体と頭
+    ctx.fillStyle = "#9aa0ad";
+    ctx.beginPath();
+    ctx.ellipse(-8, 18, 40, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(26, -2, 27, 0, Math.PI * 2);
+    ctx.fill();
+    // 耳
+    for (const ex of [8, 38]) {
+      ctx.fillStyle = "#9aa0ad";
+      ctx.beginPath(); ctx.arc(ex, -26, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#e8b7c2";
+      ctx.beginPath(); ctx.arc(ex, -26, 7, 0, Math.PI * 2); ctx.fill();
+    }
+    // 鼻先
+    ctx.fillStyle = "#aab0bc";
+    ctx.beginPath();
+    ctx.ellipse(50, 6, 15, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e88aa0";
+    ctx.beginPath(); ctx.arc(63, 3, 5, 0, Math.PI * 2); ctx.fill();
+    // ひげ
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineWidth = 1.6;
+    for (const wy of [-2, 4, 10]) {
+      ctx.beginPath();
+      ctx.moveTo(52, wy);
+      ctx.lineTo(84, wy - 4 + (wy - 4));
+      ctx.stroke();
+    }
+    // 目（倒れたら×）
+    if (mouse.phase === "dead") {
+      ctx.strokeStyle = "#222";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(28, -12); ctx.lineTo(40, 0);
+      ctx.moveTo(40, -12); ctx.lineTo(28, 0);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#1c1e24";
+      ctx.beginPath(); ctx.arc(34, -6, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(35.5, -7.5, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ドラッグ中の毒りんご
+  if (drag && drag.type === "poison") {
+    drawBlock(drag.x - 24, drag.y - 24, 48, 48, APPLE.poison);
+  }
+
   // オーバーレイ
   if (paused || gameOver || stageCleared) {
     ctx.fillStyle = "rgba(10,12,18,0.72)";
@@ -866,6 +1092,7 @@ function updateHud() {
   document.getElementById("lines").textContent = lines;
   document.getElementById("best").textContent = Math.max(best, score);
   document.getElementById("time").textContent = formatTime(elapsedSec);
+  document.getElementById("eval").textContent = evaluation;
   const inStage = mode === "stage";
   document.getElementById("endlessBtn").classList.toggle("active", !inStage);
   document.getElementById("stageBtn").classList.toggle("active", inStage);
@@ -912,10 +1139,39 @@ function laneAt(p) {
   return -1;
 }
 
+function poisonAt(p) {
+  for (let i = 0; i < 4; i++) {
+    const gx = Math.floor((p.x - laneX(i)) / laneCellW(i));
+    const gy = Math.floor((p.y - laneTop(i)) / laneCellH(i));
+    if (gx >= 0 && gx < SIZES[i].cols && gy >= 0 && gy < SIZES[i].rows &&
+        lanes[i].grid[gy][gx] === APPLE.poison) return { lane: i, x: gx, y: gy };
+  }
+  return null;
+}
+function returnPoison(d) {
+  const grid = lanes[d.lane].grid;
+  if (!grid[d.fromY][d.fromX]) { grid[d.fromY][d.fromX] = APPLE.poison; return; }
+  // 元の場所が埋まっていたら近くの空きへ
+  let best = null, bestDist = Infinity;
+  grid.forEach((row, y) => row.forEach((c, x) => {
+    if (c) return;
+    const dist = Math.abs(x - d.fromX) + Math.abs(y - d.fromY);
+    if (dist < bestDist) { bestDist = dist; best = { x, y }; }
+  }));
+  if (best) grid[best.y][best.x] = APPLE.poison;
+}
+
 canvas.addEventListener("pointerdown", e => {
-  if (paused || gameOver) return;
+  if (paused || gameOver || stageCleared) return;
   const p = canvasPos(e);
   canvas.setPointerCapture(e.pointerId);
+  const poison = poisonAt(p);
+  if (poison) {
+    lanes[poison.lane].grid[poison.y][poison.x] = null;
+    drag = { type: "poison", lane: poison.lane, fromX: poison.x, fromY: poison.y,
+             x: p.x, y: p.y, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, time: performance.now() };
+    return;
+  }
   const si = stockAt(p);
   if (si >= 0 && stock[si].piece) {
     const item = stock[si];
@@ -952,7 +1208,9 @@ canvas.addEventListener("pointerdown", e => {
 canvas.addEventListener("pointermove", e => {
   if (!drag || paused || gameOver) return;
   const p = canvasPos(e);
-  if (drag.type === "stock") {
+  if (drag.type === "poison") {
+    drag.x = p.x; drag.y = p.y; // 上方向含め自由に動かせる
+  } else if (drag.type === "stock") {
     const item = stock[drag.index];
     // 箱の中を掘り回せる。上の縁より上へも引っ張り出せる
     item.x = Math.max(BOX.x + 30, Math.min(BOX.x + BOX.w + 50, p.x - drag.offX));
@@ -996,6 +1254,25 @@ function endDrag(e) {
       clampBoxPos(item);
       item.angle = Math.max(-0.55, Math.min(0.55, item.angle + (Math.random() - 0.5) * 0.3));
     }
+  } else if (drag.type === "poison") {
+    if (mouse && Math.hypot(p.x - mouse.x, p.y - MOUSE_Y) < 110 && feedPoisonToMouse()) {
+      // ネズミに食わせた。毒りんごは消え、ネズミは倒れる
+    } else {
+      // レーンの空きマスに置く。置けなければ元の場所へ戻す
+      let placed = false;
+      for (let i = 0; i < 4 && !placed; i++) {
+        const gx = Math.floor((p.x - laneX(i)) / laneCellW(i));
+        const gy = Math.floor((p.y - laneTop(i)) / laneCellH(i));
+        if (gx < 0 || gx >= SIZES[i].cols || gy < 0 || gy >= SIZES[i].rows) continue;
+        if (lanes[i].grid[gy][gx]) continue;
+        const occupied = lanes[i].actives.some(a =>
+          cellsOf(a.m).some(([cx, cy]) => a.x + cx === gx && a.y + cy === gy));
+        if (occupied) continue;
+        lanes[i].grid[gy][gx] = APPLE.poison;
+        placed = true;
+      }
+      if (!placed) returnPoison(drag);
+    }
   } else if (drag.type === "lane") {
     // ほぼ動いていない短いタップ＝回転
     if (Math.hypot(dx, dy) < 12 && performance.now() - drag.time < 400) {
@@ -1007,6 +1284,7 @@ function endDrag(e) {
 canvas.addEventListener("pointerup", endDrag);
 canvas.addEventListener("pointercancel", () => {
   if (drag && drag.type === "stock") clampBoxPos(stock[drag.index]);
+  if (drag && drag.type === "poison") returnPoison(drag);
   drag = null;
 });
 canvas.addEventListener("contextmenu", e => e.preventDefault());
@@ -1086,6 +1364,11 @@ window.__game = {
   get stageTotal() { return stageTotal; },
   get stageCleared() { return stageCleared; },
   setMode(m, n) { mode = m; if (n) stage = n; reset(); },
+  get shipments() { return shipments; },
+  get mouse() { return mouse; },
+  get evaluation() { return evaluation; },
+  setEvaluation(v) { evaluation = v; saveEval(); updateHud(); },
+  summonMouse, feedPoisonToMouse, APPLE,
   laneTop, laneCellW, laneCellH, formatTime, BOX,
   sendToConveyor, reroll, tryMove, tryRotate, reset, SIZES, SHAPES,
 };
