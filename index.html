@@ -241,14 +241,18 @@ function cellsOf(m) {
   m.forEach((row, y) => row.forEach((v, x) => { if (v) cells.push([x, y]); }));
   return cells;
 }
-function collides(laneIdx, m, px, py, exclude) {
+function collidesGrid(laneIdx, m, px, py) {
   const s = SIZES[laneIdx], grid = lanes[laneIdx].grid;
-  const cells = cellsOf(m);
-  for (const [cx, cy] of cells) {
+  for (const [cx, cy] of cellsOf(m)) {
     const x = px + cx, y = py + cy;
     if (x < 0 || x >= s.cols || y >= s.rows) return true;
     if (y >= 0 && grid[y][x]) return true;
   }
+  return false;
+}
+function collides(laneIdx, m, px, py, exclude) {
+  const cells = cellsOf(m);
+  if (collidesGrid(laneIdx, m, px, py)) return true;
   // 他の落下中ピースともぶつかる
   for (const other of lanes[laneIdx].actives) {
     if (other === exclude) continue;
@@ -473,10 +477,11 @@ function update(dt) {
         if (!collides(i, a.m, a.x, a.y + 1, a)) a.y++;
         else break;
       }
-      if (collides(i, a.m, a.x, a.y + 1, a)) {
+      if (collidesGrid(i, a.m, a.x, a.y + 1)) {
         a.lockAcc += dt * 1000;
         if (a.lockAcc >= 550) lockActive(i, a);
       } else {
+        // 落下中ピースの上に乗っているだけなら固定しない（下が動けば一緒に落ちる）
         a.lockAcc = 0;
       }
     }
