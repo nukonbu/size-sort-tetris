@@ -1069,43 +1069,77 @@ function draw() {
     ctx.lineTo(cx + 16, SHIP_Y + SHIP_H - 12);
     ctx.stroke();
   }
-  // ダンボール
+  // ダンボール（白いりんご箱。デザインはオリジナル）
   for (const sh of shipments) {
-    const bx = sh.x - 44, by = SHIP_Y - 34;
-    // 上からのぞくりんご
-    for (const ax of [-24, 0, 24]) {
-      ctx.fillStyle = APPLE.red;
+    const bx = sh.x - 46, by = SHIP_Y - 42;
+    // 蓋（上面）
+    ctx.fillStyle = "#f4f6f8";
+    ctx.beginPath();
+    ctx.moveTo(bx + 6, by);
+    ctx.lineTo(bx + 18, by - 16);
+    ctx.lineTo(bx + 92, by - 16);
+    ctx.lineTo(bx + 92, by);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(120,130,145,0.8)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // 蓋の合わせ目
+    ctx.beginPath();
+    ctx.moveTo(bx + 55, by - 16);
+    ctx.lineTo(bx + 49, by);
+    ctx.stroke();
+    // 正面
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(bx, by, 92, 66);
+    ctx.strokeStyle = "rgba(120,130,145,0.9)";
+    ctx.strokeRect(bx, by, 92, 66);
+    // 赤い帯
+    ctx.fillStyle = "#d93a3a";
+    ctx.fillRect(bx + 6, by + 9, 80, 7);
+    // 青い文字
+    ctx.fillStyle = "#2456a8";
+    ctx.font = "italic bold 19px Georgia, serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Apple", bx + 8, by + 42);
+    ctx.font = "bold 8px sans-serif";
+    ctx.fillText("SORTFALL", bx + 9, by + 54);
+    // りんごの輪郭（赤と青の二重線）
+    for (const [off, col] of [[0, "#d93a3a"], [7, "#2456a8"]]) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(sh.x + ax, by + 4, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#6e4a2f";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(sh.x + ax, by - 8);
-      ctx.lineTo(sh.x + ax + 3, by - 15);
+      ctx.arc(bx + 66 + off, by + 40, 13, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = "#b98a56";
-    roundRect(bx, by, 88, 62, 4);
-    ctx.fill();
-    ctx.fillStyle = "#a37a49";
-    ctx.fillRect(bx, by, 88, 14);
-    ctx.strokeStyle = "rgba(90,60,30,0.7)";
-    ctx.lineWidth = 2;
+    // 葉
+    ctx.fillStyle = "#2456a8";
+    ctx.save();
+    ctx.translate(bx + 74, by + 24);
+    ctx.rotate(-0.5);
     ctx.beginPath();
-    ctx.moveTo(sh.x, by); ctx.lineTo(sh.x, by + 62);
-    ctx.moveTo(bx, by + 14); ctx.lineTo(bx + 88, by + 14);
-    ctx.stroke();
+    ctx.ellipse(0, 0, 8, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // 下のライン
+    ctx.fillStyle = "#d93a3a";
+    ctx.fillRect(bx + 6, by + 59, 80, 2.6);
+    ctx.fillStyle = "#2456a8";
+    ctx.fillRect(bx + 6, by + 63, 80, 2.2);
     if (sh.poison) {
-      // 毒りんごマーク
+      // 毒りんごマークのスタンプ
+      ctx.save();
+      ctx.translate(bx + 76, by + 18);
+      ctx.rotate(-0.18);
       ctx.fillStyle = APPLE.poison;
       ctx.beginPath();
-      ctx.arc(sh.x + 26, by + 40, 14, 0, Math.PI * 2);
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#dfffc8";
-      ctx.font = "bold 17px sans-serif";
+      ctx.font = "bold 16px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("☠", sh.x + 26, by + 46);
+      ctx.fillText("☠", 0, 6);
+      ctx.restore();
     }
   }
 
