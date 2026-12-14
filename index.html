@@ -46,7 +46,10 @@
   button:active { background: #454b60; }
   button.active { background: #3d5a80; border-color: #6ea8d8; }
   button:disabled { opacity: .35; cursor: default; }
-  #wrap { width: 100%; max-width: 1280px; }
+  #wrap { width: 100%; max-width: 1280px; position: relative; }
+  #clearBtns { position: absolute; left: 50%; top: 60%; transform: translateX(-50%);
+    display: none; gap: 16px; }
+  #clearBtns button { font-size: 22px; padding: 12px 34px; border-radius: 12px; }
   canvas {
     display: block;
     width: 100%;
@@ -91,7 +94,11 @@
   <button id="pauseBtn" type="button">一時停止</button>
   <button id="restartBtn" type="button">はじめから</button>
 </header>
-<div id="wrap"><canvas id="game" width="1280" height="700"></canvas></div>
+<div id="wrap"><canvas id="game" width="1280" height="700"></canvas>
+<div id="clearBtns">
+  <button id="overlayNextBtn" type="button">次のステージへ</button>
+  <button id="overlayEndBtn" type="button">おわる</button>
+</div></div>
 <div id="help">
   <span id="rotate-note">横向き画面がおすすめです。</span>
   右のおもちゃ箱は<b>ドラッグで掘って</b>、欲しいピースを探してください。ピースを<b>箱の上へ引っ張り出すか、上にフリック</b>するとコンベアに乗り、大きさのレーンへ運ばれます。大きさの表示はないので、<b>ピース自体の大きさを目検討</b>してください。
@@ -151,7 +158,7 @@ function yen(n) { return "￥" + n.toLocaleString("ja-JP"); }
 let mode = localStorage.getItem("sortfallMode") || "endless";
 let stage = Math.max(1, Number(localStorage.getItem("sortfallStage") || 1));
 let unlockedStage = Math.max(stage, Number(localStorage.getItem("sortfallUnlocked") || 1));
-let stageTotal = 0, stageSpawned = 0, stageCleared = false;
+let stageTotal = 0, stageSpawned = 0, stageCleared = false, ended = false;
 function stagePieceCount(n) { return 16 + (n - 1) * 3; } // ステージ1=16個、以降3個ずつ増える
 function remainingPieces() {
   if (mode !== "stage") return 0;
@@ -247,7 +254,7 @@ function reset() {
     actives: [], // 同じレーンに複数ピースが同時に落ちてよい
   }));
   stockZ = 0;
-  stageCleared = false;
+  stageCleared = false; ended = false;
   stageTotal = mode === "stage" ? stagePieceCount(stage) : 0;
   const initialCount = mode === "stage" ? Math.min(STOCK_COUNT, stageTotal) : STOCK_COUNT;
   stageSpawned = initialCount;
@@ -581,7 +588,7 @@ function updateMouse(dt) {
 
 // ---------- 更新 ----------
 function update(dt) {
-  if (paused || gameOver || stageCleared) return;
+  if (paused || gameOver || stageCleared || ended) return;
   elapsedSec += dt;
   beltTravel += dt * 300; // 右から左へ流れる
   // 出荷ダンボールは左へ流れていく
@@ -1257,16 +1264,17 @@ function draw() {
   }
 
   // オーバーレイ
-  if (paused || gameOver || stageCleared) {
+  if (paused || gameOver || stageCleared || ended) {
     ctx.fillStyle = "rgba(10,12,18,0.72)";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "#fff";
     ctx.textAlign = "center";
     ctx.font = "bold 52px sans-serif";
-    ctx.fillText(stageCleared ? "ステージ" + stage + " クリア！" : gameOver ? "ゲームオーバー" : "一時停止中", W / 2, H / 2 - 20);
+    ctx.fillText(ended ? "おつかれさまでした" : stageCleared ? "ステージ" + stage + " クリア！" : gameOver ? "ゲームオーバー" : "一時停止中", W / 2, H / 2 - 20);
     ctx.font = "24px sans-serif";
     ctx.fillText(
-      stageCleared ? "販売金額 " + yen(score) + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　上の「次のステージへ」からどうぞ"
+      ended ? "販売金額 " + yen(score) + "　ライン " + lines + "　時間 " + formatTime(elapsedSec)
+        : stageCleared ? "販売金額 " + yen(score) + "　ライン " + lines + "　時間 " + formatTime(elapsedSec)
         : gameOver ? "販売金額 " + yen(score) + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　「はじめから」で再挑戦" : "「再開」で続きから",
       W / 2, H / 2 + 34
     );
@@ -1300,6 +1308,7 @@ function updateHud() {
   document.getElementById("prevStageBtn").disabled = stage <= 1;
   document.getElementById("nextStageBtn").disabled = stage >= unlockedStage;
   document.getElementById("clearNextBtn").style.display = stageCleared ? "" : "none";
+  document.getElementById("clearBtns").style.display = stageCleared ? "flex" : "none";
 }
 
 // ---------- 入力 ----------
@@ -1358,7 +1367,7 @@ function returnPoison(d) {
 }
 
 canvas.addEventListener("pointerdown", e => {
-  if (paused || gameOver || stageCleared) return;
+  if (paused || gameOver || stageCleared || ended) return;
   const p = canvasPos(e);
   canvas.setPointerCapture(e.pointerId);
   if (mouse && mouse.phase !== "dead" && mouse.phase !== "leave" &&
@@ -1527,6 +1536,14 @@ document.getElementById("prevStageBtn").addEventListener("click", () => {
 document.getElementById("nextStageBtn").addEventListener("click", () => {
   if (stage >= unlockedStage) return;
   stage++; saveProgress(); reset();
+});
+document.getElementById("overlayNextBtn").addEventListener("click", () => {
+  document.getElementById("clearNextBtn").click();
+});
+document.getElementById("overlayEndBtn").addEventListener("click", () => {
+  stageCleared = false;
+  ended = true;
+  updateHud();
 });
 document.getElementById("clearNextBtn").addEventListener("click", () => {
   stage++; saveProgress(); reset();
