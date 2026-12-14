@@ -152,7 +152,7 @@ let mode = localStorage.getItem("sortfallMode") || "endless";
 let stage = Math.max(1, Number(localStorage.getItem("sortfallStage") || 1));
 let unlockedStage = Math.max(stage, Number(localStorage.getItem("sortfallUnlocked") || 1));
 let stageTotal = 0, stageSpawned = 0, stageCleared = false;
-function stagePieceCount(n) { return 8 + (n - 1) * 3; } // ステージ1=8個、以降3個ずつ増える
+function stagePieceCount(n) { return 16 + (n - 1) * 3; } // ステージ1=16個、以降3個ずつ増える
 function remainingPieces() {
   if (mode !== "stage") return 0;
   return stock.filter(it => it.piece).length + Math.max(0, stageTotal - stageSpawned);
