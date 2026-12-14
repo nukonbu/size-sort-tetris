@@ -92,7 +92,7 @@
   <button id="pauseBtn" type="button">一時停止</button>
   <button id="restartBtn" type="button">はじめから</button>
 </header>
-<div id="wrap"><canvas id="game" width="1280" height="940"></canvas></div>
+<div id="wrap"><canvas id="game" width="1280" height="780"></canvas></div>
 <div id="help">
   <span id="rotate-note">横向き画面がおすすめです。</span>
   右のおもちゃ箱は<b>ドラッグで掘って</b>、欲しいピースを探してください。ピースを<b>箱の上へ引っ張り出すか、上にフリック</b>するとコンベアに乗り、大きさのレーンへ運ばれます。大きさの表示はないので、<b>ピース自体の大きさを目検討</b>してください。
@@ -107,15 +107,15 @@
 "use strict";
 
 // ---------- 定数 ----------
-const W = 1280, H = 940;
-const LANE_W = 192, LANE_H = 420, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 738;
+const W = 1280, H = 780;
+const LANE_W = 192, LANE_H = 420, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 610;
 // ストックは整然とした枠ではなく「おもちゃ箱」。ピースが散らかって重なっている
-const BOX = { x: 848, y: 168, w: 414, h: 756 }; // ストックは画面の下まで
+const BOX = { x: 848, y: 168, w: 414, h: 596 }; // ストックは画面の下まで
 const LANE_AREA_W = 822; // レーン4本分の幅（出荷コンベアとネズミの段はここまで）
 const STOCK_COUNT = 16;
 const BELT_Y = 96, BELT_H = 44, BELT_CY = BELT_Y + BELT_H / 2;
-const SHIP_Y = 754, SHIP_H = 48;          // レーンの下の出荷コンベア
-const MOUSE_Y = 862;                      // さらに下、ネズミが出る段
+const SHIP_Y = 622, SHIP_H = 42;          // レーンの下の出荷コンベア
+const MOUSE_Y = 716;                      // さらに下、ネズミが出る段
 // ストックでは原寸（レーンのセル幅）で表示する。枠や文字はないので、大きさは目検討で読む
 // コンベア上はベルトの高さに合わせて一律に縮小するが、大小の比率はそのまま
 
@@ -256,7 +256,7 @@ function reset() {
     const item = {
       piece: i < initialCount ? randomPiece() : null, refill: 0, toss: null,
       x: BOX.x + 64 + (i % 4) * 96 + (Math.random() * 2 - 1) * 36,
-      y: BOX.y + 88 + Math.floor(i / 4) * 188 + (Math.random() * 2 - 1) * 38,
+      y: BOX.y + 80 + Math.floor(i / 4) * 148 + (Math.random() * 2 - 1) * 34,
       angle: randomAngle(),
       z: ++stockZ,
     };
@@ -486,11 +486,13 @@ function lockedCells(poisonWanted) {
   return out;
 }
 function summonMouse() {
+  const target = pickMouseTarget();
   mouse = {
-    x: 110 + Math.random() * (LANE_AREA_W - 180), // レーンの下だけに顔を出す
+    // 食べるりんごのレーンの下に顔を出す
+    x: target ? laneCX(target.lane) : laneCX(Math.floor(Math.random() * 4)),
     phase: "rise", t: 0,
     actionAt: 2.6 + Math.random() * 1.6, acted: false,
-    target: null, taps: 0, flinch: 0,
+    target, taps: 0, flinch: 0,
   };
 }
 function pickMouseTarget() {
@@ -535,13 +537,17 @@ function updateMouse(dt) {
   if (mouse.flinch > 0) mouse.flinch = Math.max(0, mouse.flinch - dt * 4);
   if (mouse.phase === "rise" && mouse.t >= 0.5) {
     mouse.phase = "stay"; mouse.t = 0;
-    mouse.target = pickMouseTarget(); // 狙いは事前に見える
+    if (!mouseTargetValid()) {
+      mouse.target = pickMouseTarget();
+      if (mouse.target) mouse.x = laneCX(mouse.target.lane);
+    }
   }
   else if (mouse.phase === "stay") {
     if (!mouse.acted && mouse.t >= mouse.actionAt) {
       if (!mouseTargetValid()) {
         // 狙いが消えていたら選び直して、少し待つ
         mouse.target = pickMouseTarget();
+        if (mouse.target) mouse.x = laneCX(mouse.target.lane);
         if (!mouse.target) { mouse.phase = "leave"; mouse.t = 0; }
         else mouse.actionAt = mouse.t + 1.4;
       } else {
@@ -1179,14 +1185,15 @@ function draw() {
       : mouse.phase === "leave" ? Math.max(0, 1 - mouse.t / 0.6)
       : mouse.phase === "dead" ? Math.max(0, 1 - Math.max(0, mouse.t - 0.8) / 0.7)
       : 1;
-    const hy = MOUSE_Y + 52 - rise * 56; // 顔を出す高さ
+    const hy = MOUSE_Y + 26 - rise * 30; // 顔を出す高さ
     // 穴
     ctx.fillStyle = "#101218";
     ctx.beginPath();
-    ctx.ellipse(mouse.x, MOUSE_Y + 52, 58, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(mouse.x, MOUSE_Y + 26, 32, 9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.translate(mouse.x + (mouse.flinch > 0 ? Math.sin(mouse.flinch * 22) * 5 * mouse.flinch : 0), hy);
+    ctx.scale(0.5, 0.5); // 半分の大きさ
     if (mouse.phase === "dead") ctx.rotate(-1.35 * Math.min(1, mouse.t * 3)); // コロっと倒れる
     // しっぽ
     ctx.strokeStyle = "#c9a0a8";
@@ -1246,7 +1253,7 @@ function draw() {
       ctx.fillStyle = "rgba(255,214,90,0.95)";
       for (let n = 0; n < mouse.taps; n++) {
         ctx.beginPath();
-        ctx.arc(mouse.x - 45 + n * 10, hy - 52, 3.4, 0, Math.PI * 2);
+        ctx.arc(mouse.x - 45 + n * 10, hy - 34, 3.4, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1363,7 +1370,7 @@ canvas.addEventListener("pointerdown", e => {
   const p = canvasPos(e);
   canvas.setPointerCapture(e.pointerId);
   if (mouse && mouse.phase !== "dead" && mouse.phase !== "leave" &&
-      Math.hypot(p.x - (mouse.x + 10), p.y - (MOUSE_Y - 6)) < 85) {
+      Math.hypot(p.x - (mouse.x + 5), p.y - (MOUSE_Y - 4)) < 60) {
     mouse.taps++;
     mouse.flinch = 1;
     if (mouse.taps >= 10) killMouse();
@@ -1459,7 +1466,7 @@ function endDrag(e) {
       item.angle = Math.max(-0.55, Math.min(0.55, item.angle + (Math.random() - 0.5) * 0.3));
     }
   } else if (drag.type === "poison") {
-    if (mouse && Math.hypot(p.x - mouse.x, p.y - MOUSE_Y) < 110 && feedPoisonToMouse()) {
+    if (mouse && Math.hypot(p.x - mouse.x, p.y - MOUSE_Y) < 85 && feedPoisonToMouse()) {
       // ネズミに食わせた。毒りんごは消え、ネズミは倒れる
     } else {
       // レーンの空きマスに置く。置けなければ元の場所へ戻す
