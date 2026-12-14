@@ -76,7 +76,6 @@
   <h1>サイズ仕分けテトリス</h1>
   <span class="stat">スコア<b id="score">0</b></span>
   <span class="stat">ライン<b id="lines">0</b></span>
-  <span class="stat">レベル<b id="level">1</b></span>
   <span class="stat">ベスト<b id="best">0</b></span>
   <span class="spacer"></span>
   <button id="pauseBtn" type="button">一時停止</button>
@@ -89,7 +88,7 @@
   <b>右にスワイプ</b>するとランダムなピースに交換されます。
   レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
   キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
-  横一列が揃うと消えます。どれか1つのレーンでも天井まで積み上がるとゲームオーバーです。
+  横一列が揃うと消えます。行き先レーンに落下中のピースがある状態で次のピースが到着すると、その時点でゲームオーバーです。天井まで積み上がってもゲームオーバーです。
 </div>
 
 <script>
@@ -122,7 +121,7 @@ const SHAPES = {
 const SHAPE_KEYS = Object.keys(SHAPES);
 
 // ---------- 状態 ----------
-let lanes, stock, conveyor, score, lines, level, best, paused, gameOver, spawnSeq, beltOffset;
+let lanes, stock, conveyor, score, lines, level, best, paused, gameOver, gameOverReason, spawnSeq, beltOffset;
 best = Number(localStorage.getItem("sizeSortTetrisBest") || 0);
 
 function laneX(i) { return LANE_X0 + i * (LANE_W + LANE_GAP); }
@@ -151,7 +150,7 @@ function reset() {
   stock = [0, 1, 2, 3].map(() => ({ piece: randomPiece(), refill: 0, slideIn: 0, dx: 0, dy: 0 }));
   conveyor = [];
   score = 0; lines = 0; level = 1;
-  paused = false; gameOver = false; spawnSeq = 0; beltOffset = 0;
+  paused = false; gameOver = false; gameOverReason = ""; spawnSeq = 0; beltOffset = 0;
   document.getElementById("pauseBtn").textContent = "一時停止";
   updateHud();
 }
@@ -207,7 +206,7 @@ function spawnActive(item) {
   const m = SHAPES[item.piece.shape].m.map(r => r.slice());
   const x = Math.floor((s.cols - m[0].length) / 2);
   const y = 0;
-  if (collides(i, m, x, y)) { endGame(); return; }
+  if (collides(i, m, x, y)) { endGame("レーンが天井まで積み上がった"); return; }
   lanes[i].active = {
     piece: item.piece, m, x, y,
     fallAcc: 0, lockAcc: 0, lockResets: 0, seq: ++spawnSeq,
@@ -223,7 +222,7 @@ function lockActive(i) {
     grid[y][x] = SHAPES[a.piece.shape].color;
   }
   lanes[i].active = null;
-  if (aboveTop) { endGame(); return; }
+  if (aboveTop) { endGame("レーンが天井まで積み上がった"); return; }
   // ライン消去
   let cleared = 0;
   for (let y = s.rows - 1; y >= 0; y--) {
@@ -241,8 +240,9 @@ function lockActive(i) {
   updateHud();
 }
 
-function endGame() {
+function endGame(reason) {
   gameOver = true;
+  gameOverReason = reason || "";
   if (score > best) {
     best = score;
     localStorage.setItem("sizeSortTetrisBest", String(best));
@@ -250,8 +250,12 @@ function endGame() {
   updateHud();
 }
 
+// 落下速度は当面一定。後で加速を付ける場合は SPEEDUP_ENABLED を true にするだけでよい
+const BASE_FALL_MS = 920;
+const SPEEDUP_ENABLED = false;
 function fallInterval() {
-  return Math.max(240, 920 - (level - 1) * 70);
+  if (!SPEEDUP_ENABLED) return BASE_FALL_MS;
+  return Math.max(240, BASE_FALL_MS - (level - 1) * 70);
 }
 
 // キーボード操作の対象＝最後にレーンへ入った落下中ピース
@@ -301,6 +305,7 @@ function update(dt) {
   // コンベア
   const RIDE_SPEED = 320, LIFT_SPEED = 460, DROP_SPEED = 560;
   for (const item of conveyor) {
+    if (gameOver) break;
     if (item.phase === "lift") {
       item.y -= LIFT_SPEED * dt;
       if (item.y <= BELT_CY) { item.y = BELT_CY; item.phase = "ride"; }
@@ -323,7 +328,9 @@ function update(dt) {
           item.dropX = laneX(i) + (gx + m[0].length / 2) * cell;
           item.dropY = laneTop(i) + (m.length / 2) * cell;
         } else {
+          // 行き先レーンが塞がっていたら、コンベア上で待たずにゲームオーバー
           item.phase = "wait";
+          endGame(SIZES[i].name + "レーンが塞がっていた");
         }
       }
     } else if (item.phase === "drop") {
@@ -590,6 +597,11 @@ function draw() {
       gameOver ? "スコア " + score + "　ライン " + lines + "　「はじめから」で再挑戦" : "「再開」で続きから",
       W / 2, H / 2 + 34
     );
+    if (gameOver && gameOverReason) {
+      ctx.font = "20px sans-serif";
+      ctx.fillStyle = "#f0a0a0";
+      ctx.fillText(gameOverReason, W / 2, H / 2 + 74);
+    }
   }
 }
 
@@ -597,7 +609,6 @@ function draw() {
 function updateHud() {
   document.getElementById("score").textContent = score;
   document.getElementById("lines").textContent = lines;
-  document.getElementById("level").textContent = level;
   document.getElementById("best").textContent = Math.max(best, score);
 }
 
@@ -734,6 +745,7 @@ window.__game = {
   get conveyor() { return conveyor; },
   get score() { return score; },
   get gameOver() { return gameOver; },
+  get gameOverReason() { return gameOverReason; },
   sendToConveyor, reroll, tryMove, tryRotate, reset, SIZES,
 };
 </script>
