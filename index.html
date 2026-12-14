@@ -471,8 +471,31 @@ function summonMouse() {
   mouse = {
     x: 130 + Math.random() * (W - 260),
     phase: "rise", t: 0,
-    actionAt: 2.2 + Math.random() * 1.6, acted: false,
+    actionAt: 2.6 + Math.random() * 1.6, acted: false,
+    target: null,
   };
+}
+function pickMouseTarget() {
+  const poisons = lockedCells(true);
+  const normals = lockedCells(false);
+  if (poisons.length && Math.random() < 0.35) {
+    const c = poisons[Math.floor(Math.random() * poisons.length)];
+    return { ...c, poison: true }; // 自分から毒りんごを食べる
+  }
+  if (normals.length) {
+    const c = normals[Math.floor(Math.random() * normals.length)];
+    return { ...c, poison: false }; // りんごをかじる
+  }
+  if (poisons.length) {
+    const c = poisons[Math.floor(Math.random() * poisons.length)];
+    return { ...c, poison: true };
+  }
+  return null;
+}
+function mouseTargetValid() {
+  if (!mouse || !mouse.target) return false;
+  const c = lanes[mouse.target.lane].grid[mouse.target.y][mouse.target.x];
+  return mouse.target.poison ? c === APPLE.poison : (c && c !== APPLE.poison);
 }
 function killMouse() {
   if (mouse && (mouse.phase === "rise" || mouse.phase === "stay")) {
@@ -491,27 +514,38 @@ function updateMouse(dt) {
     return;
   }
   mouse.t += dt;
-  if (mouse.phase === "rise" && mouse.t >= 0.5) { mouse.phase = "stay"; mouse.t = 0; }
+  if (mouse.phase === "rise" && mouse.t >= 0.5) {
+    mouse.phase = "stay"; mouse.t = 0;
+    mouse.target = pickMouseTarget(); // 狙いは事前に見える
+  }
   else if (mouse.phase === "stay") {
     if (!mouse.acted && mouse.t >= mouse.actionAt) {
-      mouse.acted = true;
-      const poisons = lockedCells(true);
-      const normals = lockedCells(false);
-      if (poisons.length && Math.random() < 0.35) {
-        // 自分から毒りんごを食べて倒れる
-        const c = poisons[Math.floor(Math.random() * poisons.length)];
+      if (!mouseTargetValid()) {
+        // 狙いが消えていたら選び直して、少し待つ
+        mouse.target = pickMouseTarget();
+        if (!mouse.target) { mouse.phase = "leave"; mouse.t = 0; }
+        else mouse.actionAt = mouse.t + 1.4;
+      } else {
+        mouse.acted = true;
+        mouse.phase = "nibble"; mouse.t = 0; // 齧るアニメーションへ
+      }
+    } else if (mouse.t > 8) { mouse.phase = "leave"; mouse.t = 0; }
+  }
+  else if (mouse.phase === "nibble" && mouse.t >= 0.85) {
+    const c = mouse.target;
+    if (c && mouseTargetValid()) {
+      if (c.poison) {
         lanes[c.lane].grid[c.y][c.x] = null;
         applyGravity(c.lane);
-        killMouse();
-      } else if (normals.length) {
-        // りんごを1マスかじる。かじられた実は毒りんごになる
-        const c = normals[Math.floor(Math.random() * normals.length)];
-        lanes[c.lane].grid[c.y][c.x] = APPLE.poison;
-        mouse.phase = "leave"; mouse.t = 0;
+        killMouse(); // 毒りんごを食べて倒れる
       } else {
+        lanes[c.lane].grid[c.y][c.x] = APPLE.poison; // かじられた実は毒りんごになる
         mouse.phase = "leave"; mouse.t = 0;
       }
-    } else if (mouse.t > 7) { mouse.phase = "leave"; mouse.t = 0; }
+    } else {
+      mouse.phase = "leave"; mouse.t = 0;
+    }
+    mouse.target = null;
   }
   else if (mouse.phase === "dead" && mouse.t > 1.5) {
     mouse = null; mouseTimer = 14 + Math.random() * 14;
@@ -816,6 +850,47 @@ function draw() {
     lane.grid.forEach((row, gy) => row.forEach((color, gx) => {
       if (color) drawBlock(x + gx * cellW, top + gy * cellH, cellW, cellH, color);
     }));
+    // ネズミの狙い：ゆっくりした点滅が、齧る直前ほど速くなる
+    if (mouse && mouse.target && mouse.target.lane === i &&
+        (mouse.phase === "stay" || mouse.phase === "nibble")) {
+      const tx = x + (mouse.target.x + 0.5) * cellW;
+      const ty = top + (mouse.target.y + 0.5) * cellH;
+      if (mouse.phase === "stay") {
+        const progress = Math.min(1, mouse.t / mouse.actionAt);
+        const freq = 2.2 + progress * progress * 13; // ブリーズが加速する
+        const pulse = 0.5 + 0.5 * Math.sin(mouse.t * freq * Math.PI);
+        ctx.strokeStyle = "rgba(255,214,90," + (0.25 + pulse * 0.75) + ")";
+        ctx.lineWidth = 3 + pulse * 2;
+        ctx.beginPath();
+        ctx.arc(tx, ty, Math.min(cellW, cellH) * (0.52 + pulse * 0.16), 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // 齧るアニメーション：震えて、歯形が深くなり、かけらが散る
+        const k = Math.min(1, mouse.t / 0.85);
+        const shake = Math.sin(mouse.t * 46) * 3 * (1 - k);
+        ctx.fillStyle = "#1d212e";
+        for (const [bx, by, br] of [[0.34, -0.3, 0.3], [0.44, 0.02, 0.34], [0.32, 0.32, 0.28]]) {
+          ctx.beginPath();
+          ctx.arc(tx + shake + bx * cellW, ty + by * cellH,
+                  Math.min(cellW, cellH) * br * k, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "rgba(255,240,200,0.9)";
+        for (let n = 0; n < 7; n++) {
+          const ang = n / 7 * Math.PI * 2 + 0.7;
+          const dist = 8 + k * 30;
+          ctx.beginPath();
+          ctx.arc(tx + Math.cos(ang) * dist, ty + Math.sin(ang) * dist + k * k * 18,
+                  2.6 * (1 - k) + 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = "rgba(255,214,90,0.95)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(tx + shake, ty, Math.min(cellW, cellH) * 0.56, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
     // 落下中ピース（複数）と着地影
     for (const a of lane.actives) {
       const gy2 = landingY(i, a);
@@ -843,10 +918,6 @@ function draw() {
           ctx.lineTo(px + Math.cos(ang) * r1, py + Math.sin(ang) * r1);
           ctx.stroke();
         }
-        ctx.fillStyle = "rgba(255,255,255," + (1 - k * 0.7) + ")";
-        ctx.font = "bold " + Math.round(20 + k * 14) + "px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("ポン！", px, py - 30 - k * 22);
       }
       // キーボード対象の枠
       if (kbTarget && kbTarget.piece === a) {
