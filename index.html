@@ -385,6 +385,11 @@ function lockActive(i, a) {
   }
   lanes[i].actives = lanes[i].actives.filter(o => o !== a);
   if (aboveTop) { endGame("レーンが天井まで積み上がった"); return; }
+  applyGravity(i); // 接地したら1個ずつ下へ詰まる
+  clearLines(i);
+}
+function clearLines(i) {
+  const s = SIZES[i], grid = lanes[i].grid;
   // ライン消去。消えたら上のりんごは列ごとに下へ落ちる（連鎖あり）
   let combo = 0;
   while (true) {
@@ -405,9 +410,12 @@ function lockActive(i, a) {
     score += fullRows.length * fullRows.length * s.cols * 10 * combo;
     applyGravity(i); // 消えたところは詰まる
   }
-  if (combo > 0) level = 1 + Math.floor(lines / 10);
-  updateHud();
-  if (evaluation < 0) endGame("評価がマイナスになった");
+  if (combo > 0) {
+    level = 1 + Math.floor(lines / 10);
+    updateHud();
+    if (evaluation < 0) endGame("評価がマイナスになった");
+  }
+  return combo;
 }
 
 function endGame(reason) {
@@ -655,6 +663,8 @@ function update(dt) {
       }
     }
   });
+
+  lanes.forEach((lane, i) => clearLines(i));
 
   // ステージクリア：全部出し切って、コンベアも落下中も無くなったら
   if (mode === "stage" && !gameOver && stageSpawned >= stageTotal &&
