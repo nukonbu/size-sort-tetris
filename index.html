@@ -79,7 +79,7 @@
   <span class="stat">ライン<b id="lines">0</b></span>
   <span class="stat">ベスト<b id="best">￥0</b></span>
   <span class="stat">経過時間<b id="time">0:00</b></span>
-  <span class="stat">評価<b id="eval">50</b></span>
+  <span class="stat">評価<b id="eval">30</b></span>
   <span class="spacer"></span>
   <button id="endlessBtn" type="button">無限</button>
   <button id="stageBtn" type="button">ステージ</button>
@@ -158,12 +158,12 @@ function remainingPieces() {
   return stock.filter(it => it.piece).length + Math.max(0, stageTotal - stageSpawned);
 }
 // 評価値：ステージをまたいで引き継がれる。マイナスでゲームオーバー
-let evaluation = Number(localStorage.getItem("sortfallEval") ?? 50);
+let evaluation = Number(localStorage.getItem("sortfallEval30") ?? 30);
 let shipments = [];   // 出荷コンベア上のダンボール
 let cellAnims = [];   // 下に詰まるりんごの落下アニメーション
 let mouse = null;     // 下の段のネズミ
 let mouseTimer = 8 + Math.random() * 8;
-function saveEval() { localStorage.setItem("sortfallEval", String(evaluation)); }
+function saveEval() { localStorage.setItem("sortfallEval30", String(evaluation)); }
 function saveProgress() {
   localStorage.setItem("sortfallMode", mode);
   localStorage.setItem("sortfallStage", String(stage));
@@ -271,7 +271,7 @@ function reset() {
   cellAnims = [];
   mouse = null;
   mouseTimer = 8 + Math.random() * 8;
-  if (evaluation < 0) { evaluation = 50; saveEval(); }
+  if (evaluation < 0) { evaluation = 30; saveEval(); }
   score = 0; lines = 0; level = 1;
   paused = false; gameOver = false; gameOverReason = ""; spawnSeq = 0; beltTravel = 0; elapsedSec = 0;
   document.getElementById("pauseBtn").textContent = "一時停止";
@@ -1431,7 +1431,6 @@ canvas.addEventListener("pointermove", e => {
     // 下方向のみ（上には動かない）
     while (drag.accY >= cellH * 0.7) {
       if (!tryMove(i, drag.piece, 0, 1)) { drag.accY = 0; break; }
-      score += 10; updateHud();
       drag.accY -= cellH * 0.7;
     }
     if (drag.accY < 0) drag.accY = 0;
@@ -1501,7 +1500,7 @@ document.addEventListener("keydown", e => {
   if (k === "ArrowLeft" || k === "a" || k === "A") { tryMove(i, a, -1, 0); e.preventDefault(); }
   else if (k === "ArrowRight" || k === "d" || k === "D") { tryMove(i, a, 1, 0); e.preventDefault(); }
   else if (k === "ArrowDown" || k === "s" || k === "S") {
-    if (tryMove(i, a, 0, 1)) { score += 10; updateHud(); }
+    tryMove(i, a, 0, 1);
     e.preventDefault();
   }
   // 上方向（ArrowUp / W）は仕様どおり何もしない
