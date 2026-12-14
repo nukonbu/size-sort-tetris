@@ -99,7 +99,7 @@
   <b>右にフリック</b>するとランダムなピースに交換されます。
   レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
   キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
-  レーンに入ったピースは<b>1マスだけ毒りんご</b>になります。毒りんごは接地しても<b>ドラッグで自由に動かせて</b>（上方向も可）、下に顔を出す<b>ネズミに食わせる</b>と倒れます。ネズミは放っておくとりんごをかじって毒りんごに変えますが、自分から毒りんごを食べて倒れることもあります。
+  レーンに入ったピースは<b>10回に1回くらい、ポン！と1マスだけの毒りんごに変化</b>します。毒りんごは接地しても<b>ドラッグで自由に動かせて</b>（上方向も可）、下に顔を出す<b>ネズミに食わせる</b>と倒れます。ネズミは放っておくとりんごをかじって毒りんごに変えますが、自分から毒りんごを食べて倒れることもあります。
   横一列が揃うと下のコンベアへ<b>ダンボールで出荷</b>されます。毒りんご込みの一列は毒マーク付きで<b>評価が下がります</b>（評価はステージをまたいで引き継がれ、マイナスでゲームオーバー）。<b>無限モード</b>はストックが補充され続けます。<b>ステージモード</b>はステージごとにピースの数が決まっていて、全部選果し終わるとステージクリアです。行き先レーンに落下中のピースがいても、空いている場所があればそこへ落ちます。落とす場所が無くなったらゲームオーバーです。
 </div>
 
@@ -126,7 +126,8 @@ const SIZES = [
   { name: "特大", cols: 4, rows: 10, accent: "#e84a6e" },
 ];
 
-// ピースは3〜5個の赤りんごの房10種。レーンに入ると1マスだけ毒りんごになる
+// ピースは3〜5個の赤りんごの房10種。レーン入りで10%の確率で1マスの毒りんごに変化する
+let poisonChance = 0.10;
 const APPLE = { red: "#d93a3a", green: "#7ac74f", yellow: "#f2c230", poison: "#5e3a8c" };
 const SHAPES = {
   shard:  { m: [[1,1,1]],                       color: APPLE.red },    // 3
@@ -348,10 +349,9 @@ function findSpawn(laneIdx, m) {
 }
 function spawnActive(item) {
   const i = item.piece.size;
-  const m = SHAPES[item.piece.shape].m.map(r => r.slice());
-  const filled = cellsOf(m);
-  const [pcx, pcy] = filled[Math.floor(Math.random() * filled.length)];
-  m[pcy][pcx] = 2; // ランダムな1マスが毒りんごになる
+  let m = SHAPES[item.piece.shape].m.map(r => r.slice());
+  const poisoned = Math.random() < poisonChance;
+  if (poisoned) m = [[2]]; // ポン！と1マスだけの毒りんごに変化する
   // 落下中ピースがいても、空いている場所があればそこへ落とす
   const pos = findSpawn(i, m);
   if (!pos) { endGame(SIZES[i].name + "レーンに落とす場所がなかった"); return; }
@@ -359,6 +359,7 @@ function spawnActive(item) {
   lanes[i].actives.push({
     piece: item.piece, m, x: pos.x, y: pos.y,
     fallAcc: 0, lockAcc: 0, lockResets: 0, seq, focusSeq: seq,
+    popT: poisoned ? 0 : 1, // ポン！アニメーションの経過
   });
 }
 
@@ -599,6 +600,7 @@ function update(dt) {
   lanes.forEach((lane, i) => {
     for (const a of [...lane.actives]) {
       if (gameOver) return;
+      if (a.popT != null && a.popT < 1) a.popT = Math.min(1, a.popT + dt / 0.65);
       a.fallAcc += dt * 1000;
       const interval = fallInterval();
       while (a.fallAcc >= interval) {
@@ -822,6 +824,25 @@ function draw() {
       }
       for (const [cx, cy] of cellsOf(a.m)) {
         drawBlock(x + (a.x + cx) * cellW, top + (a.y + cy) * cellH, cellW, cellH, a.m[cy][cx] === 2 ? APPLE.poison : APPLE.red);
+      }
+      if (a.popT != null && a.popT < 1) {
+        const px = x + (a.x + 0.5) * cellW, py = top + (a.y + 0.5) * cellH;
+        const k = a.popT;
+        ctx.strokeStyle = "rgba(255,220,120," + (1 - k) + ")";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        for (let r = 0; r < 8; r++) {
+          const ang = r / 8 * Math.PI * 2 + 0.4;
+          const r0 = 14 + k * 34, r1 = r0 + 16 * (1 - k) + 6;
+          ctx.beginPath();
+          ctx.moveTo(px + Math.cos(ang) * r0, py + Math.sin(ang) * r0);
+          ctx.lineTo(px + Math.cos(ang) * r1, py + Math.sin(ang) * r1);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "rgba(255,255,255," + (1 - k * 0.7) + ")";
+        ctx.font = "bold " + Math.round(20 + k * 14) + "px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("ポン！", px, py - 30 - k * 22);
       }
       // キーボード対象の枠
       if (kbTarget && kbTarget.piece === a) {
@@ -1369,6 +1390,7 @@ window.__game = {
   get evaluation() { return evaluation; },
   setEvaluation(v) { evaluation = v; saveEval(); updateHud(); },
   summonMouse, feedPoisonToMouse, APPLE,
+  setPoisonChance(v) { poisonChance = v; },
   laneTop, laneCellW, laneCellH, formatTime, BOX,
   sendToConveyor, reroll, tryMove, tryRotate, reset, SIZES, SHAPES,
 };
