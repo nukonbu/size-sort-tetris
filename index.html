@@ -1094,38 +1094,39 @@ function draw() {
     ctx.fillRect(bx, by, 92, 66);
     ctx.strokeStyle = "rgba(120,130,145,0.9)";
     ctx.strokeRect(bx, by, 92, 66);
-    // 赤い帯
+    // 緑の文字と大きなりんご（写真とは違うデザイン）
+    ctx.fillStyle = "#2e6b34";
+    ctx.font = "bold 15px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("R I N G O", bx + 46, by + 20);
+    // 実
     ctx.fillStyle = "#d93a3a";
-    ctx.fillRect(bx + 6, by + 9, 80, 7);
-    // 青い文字
-    ctx.fillStyle = "#2456a8";
-    ctx.font = "italic bold 19px Georgia, serif";
-    ctx.textAlign = "left";
-    ctx.fillText("Apple", bx + 8, by + 42);
-    ctx.font = "bold 8px sans-serif";
-    ctx.fillText("SORTFALL", bx + 9, by + 54);
-    // りんごの輪郭（赤と青の二重線）
-    for (const [off, col] of [[0, "#d93a3a"], [7, "#2456a8"]]) {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(bx + 66 + off, by + 40, 13, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    // 葉
-    ctx.fillStyle = "#2456a8";
-    ctx.save();
-    ctx.translate(bx + 74, by + 24);
-    ctx.rotate(-0.5);
     ctx.beginPath();
-    ctx.ellipse(0, 0, 8, 3.6, 0, 0, Math.PI * 2);
+    ctx.arc(bx + 46, by + 40, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.beginPath();
+    ctx.ellipse(bx + 40, by + 34, 4.5, 6.5, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    // 軸と葉
+    ctx.strokeStyle = "#6e4a2f";
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(bx + 46, by + 27);
+    ctx.quadraticCurveTo(bx + 48, by + 21, bx + 52, by + 19);
+    ctx.stroke();
+    ctx.fillStyle = "#4e9e3f";
+    ctx.save();
+    ctx.translate(bx + 57, by + 21);
+    ctx.rotate(-0.45);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 8, 3.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    // 下のライン
-    ctx.fillStyle = "#d93a3a";
-    ctx.fillRect(bx + 6, by + 59, 80, 2.6);
-    ctx.fillStyle = "#2456a8";
-    ctx.fillRect(bx + 6, by + 63, 80, 2.2);
+    ctx.fillStyle = "#2e6b34";
+    ctx.font = "bold 8px sans-serif";
+    ctx.fillText("FRESH PACK", bx + 46, by + 62);
     if (sh.poison) {
       // 毒りんごマークのスタンプ
       ctx.save();
