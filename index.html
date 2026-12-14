@@ -85,7 +85,7 @@
 <div id="wrap"><canvas id="game" width="1280" height="780"></canvas></div>
 <div id="help">
   <span id="rotate-note">横向き画面がおすすめです。</span>
-  右のストック（2列×4段）を<b>上にスワイプ</b>するとコンベアに乗り、ピースの大きさのレーンへ運ばれます。<b>大きさは落ちるまで分かりません</b>（形だけ見えます）。
+  右のストック（2列×4段）を<b>上にスワイプ</b>するとコンベアに乗り、ピースの大きさのレーンへ運ばれます。大きさの表示はないので、<b>ピース自体の大きさを目検討</b>してください。
   <b>右にスワイプ</b>するとランダムなピースに交換されます。
   レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
   キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
@@ -101,8 +101,8 @@ const LANE_W = 192, LANE_H = 420, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 738
 const STOCK_X = 848, STOCK_COLS = 2, STOCK_ROWS = 4;
 const SLOT_W = 201, SLOT_H = 132, SLOT_GAP_X = 12, SLOT_GAP_Y = 14, SLOT_Y0 = 168;
 const BELT_Y = 96, BELT_H = 44, BELT_CY = BELT_Y + BELT_H / 2;
-// ストックとコンベア上では全ピース同じ表示サイズ。大きさはレーンに落ちるまで分からない
-const STOCK_CELL = 27;
+// ストックでは原寸（レーンのセル幅）で表示する。枠や文字はないので、大きさは目検討で読む
+// コンベア上はベルトの高さに合わせて一律に縮小するが、大小の比率はそのまま
 
 // 左から 小・中・大・特大（右から見れば特大・大・中・小）
 const SIZES = [
@@ -551,7 +551,7 @@ function draw() {
   ctx.fillStyle = "#8b91a5";
   ctx.font = "bold 17px sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("ストック（↑送る →交換／大きさは秘密）", STOCK_X, SLOT_Y0 - 14);
+  ctx.fillText("ストック（↑送る →交換）", STOCK_X, SLOT_Y0 - 14);
   stock.forEach((slot, i) => {
     const x = slotX(i), y = slotY(i);
     ctx.fillStyle = "#262b3a";
@@ -568,7 +568,7 @@ function draw() {
         slot.piece,
         slotCX(i) + slot.dx + slideX,
         slotCY(i) + slot.dy,
-        STOCK_CELL,
+        laneCellW(slot.piece.size), // 原寸
         alpha
       );
     } else {
@@ -585,9 +585,7 @@ function draw() {
   // コンベア上のピース
   const waitCount = {};
   for (const item of conveyor) {
-    const cell = item.phase === "drop"
-      ? STOCK_CELL + (laneCellW(item.piece.size) - STOCK_CELL) * 0.7
-      : STOCK_CELL;
+    const cell = laneCellW(item.piece.size) * (item.phase === "drop" ? 0.92 : 0.65);
     // 同じレーンで待つピースは少しずつずらして重なりを避ける
     let yOff = 0;
     if (item.phase === "wait") {
