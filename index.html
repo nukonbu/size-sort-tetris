@@ -327,20 +327,30 @@ function lockActive(i, a) {
   }
   lanes[i].actives = lanes[i].actives.filter(o => o !== a);
   if (aboveTop) { endGame("レーンが天井まで積み上がった"); return; }
-  // ライン消去
-  let cleared = 0;
-  for (let y = s.rows - 1; y >= 0; y--) {
-    if (grid[y].every(c => c)) {
-      grid.splice(y, 1);
-      grid.unshift(Array(s.cols).fill(null));
-      cleared++; y++;
+  // ライン消去。消えたら上のりんごは列ごとに下へ落ちる（連鎖あり）
+  let combo = 0;
+  while (true) {
+    const fullRows = [];
+    for (let y = 0; y < s.rows; y++) {
+      if (grid[y].every(c => c)) fullRows.push(y);
+    }
+    if (!fullRows.length) break;
+    combo++;
+    for (const y of fullRows) grid[y] = Array(s.cols).fill(null);
+    lines += fullRows.length;
+    score += fullRows.length * fullRows.length * s.cols * 10 * combo;
+    // 列ごとに詰めて落とす
+    for (let x = 0; x < s.cols; x++) {
+      const stack = [];
+      for (let y = s.rows - 1; y >= 0; y--) {
+        if (grid[y][x]) stack.push(grid[y][x]);
+      }
+      for (let y = s.rows - 1, k = 0; y >= 0; y--, k++) {
+        grid[y][x] = k < stack.length ? stack[k] : null;
+      }
     }
   }
-  if (cleared > 0) {
-    lines += cleared;
-    score += cleared * cleared * s.cols * 10;
-    level = 1 + Math.floor(lines / 10);
-  }
+  if (combo > 0) level = 1 + Math.floor(lines / 10);
   updateHud();
 }
 
