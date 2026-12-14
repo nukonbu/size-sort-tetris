@@ -1103,26 +1103,64 @@ function draw() {
     ctx.fillText("Apple", bx + 8, by + 42);
     ctx.font = "bold 8px sans-serif";
     ctx.fillText("SORTFALL", bx + 10, by + 55);
-    // りんごのイラスト（実）
-    ctx.fillStyle = "#d93a3a";
+    // りんごのイラスト（毒入りなら紫のとけた髑髏りんごになる）
+    const ax = bx + 72, ay = by + 41;
+    ctx.fillStyle = sh.poison ? APPLE.poison : "#d93a3a";
     ctx.beginPath();
-    ctx.arc(bx + 72, by + 41, 14, 0, Math.PI * 2);
+    ctx.arc(ax, ay, 14, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,0.5)";
-    ctx.beginPath();
-    ctx.ellipse(bx + 66, by + 35, 4.2, 6, 0.4, 0, Math.PI * 2);
-    ctx.fill();
+    if (sh.poison) {
+      // とけて垂れる毒
+      ctx.fillStyle = APPLE.poison;
+      for (const [dx, len, w] of [[-10, 12, 5], [-3, 17, 6], [5, 13, 5], [11, 9, 4]]) {
+        ctx.beginPath();
+        ctx.ellipse(ax + dx, ay + 10 + len / 2, w / 2, len / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(140,230,90,0.8)";
+      ctx.beginPath();
+      ctx.ellipse(ax + 8, ay - 8, 3.4, 7, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      // 髑髏の目と鼻と口
+      ctx.fillStyle = "#e6ffd8";
+      for (const ex of [-5.5, 5.5]) {
+        ctx.beginPath();
+        ctx.arc(ax + ex, ay - 1, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.moveTo(ax, ay + 3);
+      ctx.lineTo(ax - 2.6, ay + 8);
+      ctx.lineTo(ax + 2.6, ay + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#e6ffd8";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(ax - 6, ay + 11);
+      ctx.lineTo(ax + 6, ay + 11);
+      for (const tx of [-4, 0, 4]) {
+        ctx.moveTo(ax + tx, ay + 8.5);
+        ctx.lineTo(ax + tx, ay + 13.5);
+      }
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
+      ctx.beginPath();
+      ctx.ellipse(ax - 6, ay - 6, 4.2, 6, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.strokeStyle = "#6e4a2f";
     ctx.lineWidth = 2.6;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(bx + 72, by + 28);
-    ctx.quadraticCurveTo(bx + 74, by + 22, bx + 78, by + 20);
+    ctx.moveTo(ax, ay - 13);
+    ctx.quadraticCurveTo(ax + 2, ay - 19, ax + 6, ay - 21);
     ctx.stroke();
-    ctx.fillStyle = "#4e9e3f";
+    ctx.fillStyle = sh.poison ? "#7a7a52" : "#4e9e3f";
     ctx.save();
-    ctx.translate(bx + 82, by + 22);
-    ctx.rotate(-0.45);
+    ctx.translate(ax + 10, ay - 19);
+    ctx.rotate(sh.poison ? 0.35 : -0.45);
     ctx.beginPath();
     ctx.ellipse(0, 0, 7.5, 3.4, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1130,21 +1168,6 @@ function draw() {
     // 下の青いライン
     ctx.fillStyle = "#2456a8";
     ctx.fillRect(bx + 7, by + 60, 78, 2.4);
-    if (sh.poison) {
-      // 毒りんごマークのスタンプ
-      ctx.save();
-      ctx.translate(bx + 76, by + 18);
-      ctx.rotate(-0.18);
-      ctx.fillStyle = APPLE.poison;
-      ctx.beginPath();
-      ctx.arc(0, 0, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#dfffc8";
-      ctx.font = "bold 16px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("☠", 0, 6);
-      ctx.restore();
-    }
   }
 
   // ネズミの段
