@@ -159,6 +159,7 @@ function remainingPieces() {
 // 評価値：ステージをまたいで引き継がれる。マイナスでゲームオーバー
 let evaluation = Number(localStorage.getItem("sortfallEval") ?? 50);
 let shipments = [];   // 出荷コンベア上のダンボール
+let cellAnims = [];   // 下に詰まるりんごの落下アニメーション
 let mouse = null;     // 下の段のネズミ
 let mouseTimer = 8 + Math.random() * 8;
 function saveEval() { localStorage.setItem("sortfallEval", String(evaluation)); }
@@ -266,6 +267,7 @@ function reset() {
   stockZ = 100;
   conveyor = [];
   shipments = [];
+  cellAnims = [];
   mouse = null;
   mouseTimer = 8 + Math.random() * 8;
   if (evaluation < 0) { evaluation = 50; saveEval(); }
@@ -365,13 +367,25 @@ function spawnActive(item) {
 
 function applyGravity(i) {
   const s = SIZES[i], grid = lanes[i].grid;
+  cellAnims = cellAnims.filter(a => a.lane !== i);
   for (let x = 0; x < s.cols; x++) {
     const stack = [];
     for (let y = s.rows - 1; y >= 0; y--) {
-      if (grid[y][x]) stack.push(grid[y][x]);
+      if (grid[y][x]) stack.push({ color: grid[y][x], fromY: y });
     }
     for (let y = s.rows - 1, k = 0; y >= 0; y--, k++) {
-      grid[y][x] = k < stack.length ? stack[k] : null;
+      if (k < stack.length) {
+        grid[y][x] = stack[k].color;
+        if (stack[k].fromY < y) {
+          cellAnims.push({
+            lane: i, x, fromY: stack[k].fromY, toY: y,
+            color: stack[k].color, t: 0,
+            dur: Math.min(0.45, 0.16 + (y - stack[k].fromY) * 0.07),
+          });
+        }
+      } else {
+        grid[y][x] = null;
+      }
     }
   }
 }
@@ -406,6 +420,7 @@ function clearLines(i) {
     });
     saveEval();
     for (const y of fullRows) grid[y] = Array(s.cols).fill(null);
+    cellAnims = cellAnims.filter(a => !(a.lane === i && fullRows.includes(a.toY)));
     lines += fullRows.length;
     score += fullRows.length * fullRows.length * s.cols * 10 * combo;
     applyGravity(i); // 消えたところは詰まる
@@ -571,6 +586,8 @@ function update(dt) {
   // 出荷ダンボールは右へ流れていく
   for (const sh of shipments) sh.x += dt * 175;
   shipments = shipments.filter(sh => sh.x < W + 90);
+  for (const a of cellAnims) a.t += dt;
+  cellAnims = cellAnims.filter(a => a.t < a.dur);
   updateMouse(dt);
 
   // おもちゃ箱：補充は上から放り込み、着地で周りを押しのける
@@ -858,8 +875,17 @@ function draw() {
     }
     // 積み上がったブロック
     lane.grid.forEach((row, gy) => row.forEach((color, gx) => {
-      if (color) drawBlock(x + gx * cellW, top + gy * cellH, cellW, cellH, color);
+      if (!color) return;
+      if (cellAnims.some(a => a.lane === i && a.x === gx && a.toY === gy)) return;
+      drawBlock(x + gx * cellW, top + gy * cellH, cellW, cellH, color);
     }));
+    for (const a of cellAnims) {
+      if (a.lane !== i) continue;
+      const k = Math.min(1, a.t / a.dur);
+      const eased = k * k; // 加速しながら落ちる
+      const yy = a.fromY + (a.toY - a.fromY) * eased;
+      drawBlock(x + a.x * cellW, top + yy * cellH, cellW, cellH, a.color);
+    }
     // ネズミの狙い：ゆっくりした点滅が、齧る直前ほど速くなる
     if (mouse && mouse.target && mouse.target.lane === i &&
         (mouse.phase === "stay" || mouse.phase === "nibble")) {
@@ -1472,6 +1498,7 @@ window.__game = {
   get stageCleared() { return stageCleared; },
   setMode(m, n) { mode = m; if (n) stage = n; reset(); },
   get shipments() { return shipments; },
+  get cellAnims() { return cellAnims; },
   get mouse() { return mouse; },
   get evaluation() { return evaluation; },
   setEvaluation(v) { evaluation = v; saveEval(); updateHud(); },
