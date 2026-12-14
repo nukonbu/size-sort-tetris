@@ -44,6 +44,8 @@
   }
   button:hover { background: #383e52; }
   button:active { background: #454b60; }
+  button.active { background: #3d5a80; border-color: #6ea8d8; }
+  button:disabled { opacity: .35; cursor: default; }
   #wrap { width: 100%; max-width: 1280px; }
   canvas {
     display: block;
@@ -79,6 +81,13 @@
   <span class="stat">ベスト<b id="best">0</b></span>
   <span class="stat">経過時間<b id="time">0:00</b></span>
   <span class="spacer"></span>
+  <button id="endlessBtn" type="button">無限</button>
+  <button id="stageBtn" type="button">ステージ</button>
+  <button id="prevStageBtn" type="button">◀</button>
+  <span class="stat" id="stageStat">ステージ<b id="stageNum">1</b></span>
+  <button id="nextStageBtn" type="button">▶</button>
+  <span class="stat" id="remainStat">残り<b id="remain">0</b></span>
+  <button id="clearNextBtn" type="button">次のステージへ</button>
   <button id="pauseBtn" type="button">一時停止</button>
   <button id="restartBtn" type="button">はじめから</button>
 </header>
@@ -89,7 +98,7 @@
   <b>右にフリック</b>するとランダムなピースに交換されます。
   レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
   キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
-  横一列が揃うと消えます。行き先レーンに落下中のピースがいても、空いている場所があればそこへ落ちます。落とす場所が無くなったらゲームオーバーです。
+  横一列が揃うと消えます。<b>無限モード</b>はストックが補充され続けます。<b>ステージモード</b>はステージごとにピースの数が決まっていて、全部選果し終わるとステージクリアです。行き先レーンに落下中のピースがいても、空いている場所があればそこへ落ちます。落とす場所が無くなったらゲームオーバーです。
 </div>
 
 <script>
@@ -132,6 +141,21 @@ const SHAPE_KEYS = Object.keys(SHAPES);
 // ---------- 状態 ----------
 let lanes, stock, conveyor, score, lines, level, best, paused, gameOver, gameOverReason, spawnSeq, beltTravel, elapsedSec, stockZ;
 best = Number(localStorage.getItem("sortfallBest") || localStorage.getItem("sizeSortTetrisBest") || 0);
+// モード：無限（今まで通り補充され続ける）／ステージ（数が決まっていて、全部選果したらクリア）
+let mode = localStorage.getItem("sortfallMode") || "endless";
+let stage = Math.max(1, Number(localStorage.getItem("sortfallStage") || 1));
+let unlockedStage = Math.max(stage, Number(localStorage.getItem("sortfallUnlocked") || 1));
+let stageTotal = 0, stageSpawned = 0, stageCleared = false;
+function stagePieceCount(n) { return 8 + (n - 1) * 3; } // ステージ1=8個、以降3個ずつ増える
+function remainingPieces() {
+  if (mode !== "stage") return 0;
+  return stock.filter(it => it.piece).length + Math.max(0, stageTotal - stageSpawned);
+}
+function saveProgress() {
+  localStorage.setItem("sortfallMode", mode);
+  localStorage.setItem("sortfallStage", String(stage));
+  localStorage.setItem("sortfallUnlocked", String(unlockedStage));
+}
 
 function laneX(i) { return LANE_X0 + i * (LANE_W + LANE_GAP); }
 // レーンは横も縦も全て同じ大きさ。マスの数だけが違うので、セルの縦横比はレーンごとに少し変わる
@@ -210,10 +234,14 @@ function reset() {
     actives: [], // 同じレーンに複数ピースが同時に落ちてよい
   }));
   stockZ = 0;
+  stageCleared = false;
+  stageTotal = mode === "stage" ? stagePieceCount(stage) : 0;
+  const initialCount = mode === "stage" ? Math.min(STOCK_COUNT, stageTotal) : STOCK_COUNT;
+  stageSpawned = initialCount;
   // だいたい4列×4段の位置を基準に、大きくずらして散らかす
   stock = Array.from({ length: STOCK_COUNT }, (_, i) => {
     const item = {
-      piece: randomPiece(), refill: 0, toss: null,
+      piece: i < initialCount ? randomPiece() : null, refill: 0, toss: null,
       x: BOX.x + 64 + (i % 4) * 96 + (Math.random() * 2 - 1) * 36,
       y: BOX.y + 74 + Math.floor(i / 4) * 142 + (Math.random() * 2 - 1) * 34,
       angle: randomAngle(),
@@ -386,7 +414,7 @@ function keyboardTarget() {
 // ---------- ストック操作 ----------
 function sendToConveyor(idx) {
   const item = stock[idx];
-  if (!item.piece || paused || gameOver) return;
+  if (!item.piece || paused || gameOver || stageCleared) return;
   conveyor.push({
     piece: item.piece,
     x: item.x, y: Math.min(item.y, BOX.y + 30),
@@ -398,14 +426,14 @@ function sendToConveyor(idx) {
 }
 function reroll(idx) {
   const item = stock[idx];
-  if (!item.piece || paused || gameOver) return;
+  if (!item.piece || paused || gameOver || stageCleared) return;
   item.piece = randomPiece(item.piece);
   tossIn(item, BOX.x + BOX.w + 70, item.y); // 右から放り込む
 }
 
 // ---------- 更新 ----------
 function update(dt) {
-  if (paused || gameOver) return;
+  if (paused || gameOver || stageCleared) return;
   elapsedSec += dt;
   beltTravel += dt * 300; // 右から左へ流れる
 
@@ -414,6 +442,8 @@ function update(dt) {
     if (!item.piece && item.refill > 0) {
       item.refill -= dt;
       if (item.refill <= 0) {
+        if (mode === "stage" && stageSpawned >= stageTotal) continue; // ステージ分は出し切った
+        stageSpawned++;
         item.piece = randomPiece();
         tossIn(item, BOX.x + 80 + Math.random() * (BOX.w - 160), BOX.y - 50);
       }
@@ -496,6 +526,18 @@ function update(dt) {
       }
     }
   });
+
+  // ステージクリア：全部出し切って、コンベアも落下中も無くなったら
+  if (mode === "stage" && !gameOver && stageSpawned >= stageTotal &&
+      stock.every(it => !it.piece) && conveyor.length === 0 &&
+      lanes.every(l => l.actives.length === 0)) {
+    stageCleared = true;
+    score += 500 * stage;
+    if (score > best) { best = score; localStorage.setItem("sortfallBest", String(best)); }
+    unlockedStage = Math.max(unlockedStage, stage + 1);
+    saveProgress();
+    updateHud();
+  }
 }
 
 // ---------- 描画 ----------
@@ -793,16 +835,17 @@ function draw() {
   }
 
   // オーバーレイ
-  if (paused || gameOver) {
+  if (paused || gameOver || stageCleared) {
     ctx.fillStyle = "rgba(10,12,18,0.72)";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "#fff";
     ctx.textAlign = "center";
     ctx.font = "bold 52px sans-serif";
-    ctx.fillText(gameOver ? "ゲームオーバー" : "一時停止中", W / 2, H / 2 - 20);
+    ctx.fillText(stageCleared ? "ステージ" + stage + " クリア！" : gameOver ? "ゲームオーバー" : "一時停止中", W / 2, H / 2 - 20);
     ctx.font = "24px sans-serif";
     ctx.fillText(
-      gameOver ? "スコア " + score + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　「はじめから」で再挑戦" : "「再開」で続きから",
+      stageCleared ? "スコア " + score + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　上の「次のステージへ」からどうぞ"
+        : gameOver ? "スコア " + score + "　ライン " + lines + "　時間 " + formatTime(elapsedSec) + "　「はじめから」で再挑戦" : "「再開」で続きから",
       W / 2, H / 2 + 34
     );
     if (gameOver && gameOverReason) {
@@ -823,6 +866,17 @@ function updateHud() {
   document.getElementById("lines").textContent = lines;
   document.getElementById("best").textContent = Math.max(best, score);
   document.getElementById("time").textContent = formatTime(elapsedSec);
+  const inStage = mode === "stage";
+  document.getElementById("endlessBtn").classList.toggle("active", !inStage);
+  document.getElementById("stageBtn").classList.toggle("active", inStage);
+  for (const id of ["prevStageBtn", "stageStat", "nextStageBtn", "remainStat"]) {
+    document.getElementById(id).style.display = inStage ? "" : "none";
+  }
+  document.getElementById("stageNum").textContent = stage;
+  document.getElementById("remain").textContent = remainingPieces();
+  document.getElementById("prevStageBtn").disabled = stage <= 1;
+  document.getElementById("nextStageBtn").disabled = stage >= unlockedStage;
+  document.getElementById("clearNextBtn").style.display = stageCleared ? "" : "none";
 }
 
 // ---------- 入力 ----------
@@ -973,11 +1027,30 @@ document.addEventListener("keydown", e => {
 });
 
 document.getElementById("pauseBtn").addEventListener("click", () => {
-  if (gameOver) return;
+  if (gameOver || stageCleared) return;
   paused = !paused;
   document.getElementById("pauseBtn").textContent = paused ? "再開" : "一時停止";
 });
 document.getElementById("restartBtn").addEventListener("click", reset);
+document.getElementById("endlessBtn").addEventListener("click", () => {
+  if (mode === "endless") return;
+  mode = "endless"; saveProgress(); reset();
+});
+document.getElementById("stageBtn").addEventListener("click", () => {
+  if (mode === "stage") return;
+  mode = "stage"; saveProgress(); reset();
+});
+document.getElementById("prevStageBtn").addEventListener("click", () => {
+  if (stage <= 1) return;
+  stage--; saveProgress(); reset();
+});
+document.getElementById("nextStageBtn").addEventListener("click", () => {
+  if (stage >= unlockedStage) return;
+  stage++; saveProgress(); reset();
+});
+document.getElementById("clearNextBtn").addEventListener("click", () => {
+  stage++; saveProgress(); reset();
+});
 
 // ---------- メインループ ----------
 let lastTime = performance.now();
@@ -988,6 +1061,11 @@ function frame(now) {
   const timeText = formatTime(elapsedSec);
   const timeEl = document.getElementById("time");
   if (timeEl.textContent !== timeText) timeEl.textContent = timeText;
+  if (mode === "stage") {
+    const remainText = String(remainingPieces());
+    const remainEl = document.getElementById("remain");
+    if (remainEl.textContent !== remainText) remainEl.textContent = remainText;
+  }
   draw();
   requestAnimationFrame(frame);
 }
@@ -1003,6 +1081,11 @@ window.__game = {
   get gameOver() { return gameOver; },
   get gameOverReason() { return gameOverReason; },
   get elapsedSec() { return elapsedSec; },
+  get mode() { return mode; },
+  get stage() { return stage; },
+  get stageTotal() { return stageTotal; },
+  get stageCleared() { return stageCleared; },
+  setMode(m, n) { mode = m; if (n) stage = n; reset(); },
   laneTop, laneCellW, laneCellH, formatTime, BOX,
   sendToConveyor, reroll, tryMove, tryRotate, reset, SIZES, SHAPES,
 };
