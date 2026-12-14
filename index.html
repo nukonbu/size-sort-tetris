@@ -625,10 +625,6 @@ function draw() {
     ctx.lineTo(x + Math.cos(rollerAngle) * 5, cy + Math.sin(rollerAngle) * 5);
     ctx.stroke();
   }
-  ctx.fillStyle = "#8b91a5";
-  ctx.font = "bold 17px sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText("ベルトコンベア", 22, BELT_Y - 14);
 
   // レーンへの落下ガイド
   lanes.forEach((lane, i) => {
@@ -705,10 +701,6 @@ function draw() {
   });
 
   // おもちゃ箱
-  ctx.fillStyle = "#8b91a5";
-  ctx.font = "bold 17px sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText("おもちゃ箱（ドラッグで掘る ↑引っ張り出す →フリック交換）", BOX.x, BOX.y - 14);
   // 箱の外側（縁）と内側
   ctx.fillStyle = "#5b4632";
   roundRect(BOX.x - 8, BOX.y - 8, BOX.w + 16, BOX.h + 16, 16);
