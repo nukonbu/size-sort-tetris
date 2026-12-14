@@ -363,6 +363,18 @@ function spawnActive(item) {
   });
 }
 
+function applyGravity(i) {
+  const s = SIZES[i], grid = lanes[i].grid;
+  for (let x = 0; x < s.cols; x++) {
+    const stack = [];
+    for (let y = s.rows - 1; y >= 0; y--) {
+      if (grid[y][x]) stack.push(grid[y][x]);
+    }
+    for (let y = s.rows - 1, k = 0; y >= 0; y--, k++) {
+      grid[y][x] = k < stack.length ? stack[k] : null;
+    }
+  }
+}
 function lockActive(i, a) {
   const s = SIZES[i], grid = lanes[i].grid;
   let aboveTop = false;
@@ -391,16 +403,7 @@ function lockActive(i, a) {
     for (const y of fullRows) grid[y] = Array(s.cols).fill(null);
     lines += fullRows.length;
     score += fullRows.length * fullRows.length * s.cols * 10 * combo;
-    // 列ごとに詰めて落とす
-    for (let x = 0; x < s.cols; x++) {
-      const stack = [];
-      for (let y = s.rows - 1; y >= 0; y--) {
-        if (grid[y][x]) stack.push(grid[y][x]);
-      }
-      for (let y = s.rows - 1, k = 0; y >= 0; y--, k++) {
-        grid[y][x] = k < stack.length ? stack[k] : null;
-      }
-    }
+    applyGravity(i); // 消えたところは詰まる
   }
   if (combo > 0) level = 1 + Math.floor(lines / 10);
   updateHud();
@@ -498,6 +501,7 @@ function updateMouse(dt) {
         // 自分から毒りんごを食べて倒れる
         const c = poisons[Math.floor(Math.random() * poisons.length)];
         lanes[c.lane].grid[c.y][c.x] = null;
+        applyGravity(c.lane);
         killMouse();
       } else if (normals.length) {
         // りんごを1マスかじる。かじられた実は毒りんごになる
@@ -1189,6 +1193,7 @@ canvas.addEventListener("pointerdown", e => {
   const poison = poisonAt(p);
   if (poison) {
     lanes[poison.lane].grid[poison.y][poison.x] = null;
+    applyGravity(poison.lane); // 動かしたところは詰まる
     drag = { type: "poison", lane: poison.lane, fromX: poison.x, fromY: poison.y,
              x: p.x, y: p.y, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, time: performance.now() };
     return;
