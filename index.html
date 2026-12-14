@@ -273,9 +273,9 @@ function tryMove(laneIdx, a, dx, dy) {
 function tryRotate(laneIdx, a) {
   if (!a) return false;
   const rm = rotateMatrix(a.m);
-  for (const kick of [0, -1, 1, -2, 2]) {
-    if (!collides(laneIdx, rm, a.x + kick, a.y, a)) {
-      a.m = rm; a.x += kick;
+  for (const [kickX, kickY] of [[0,0],[-1,0],[1,0],[-2,0],[2,0],[0,-1],[-1,-1],[1,-1],[0,-2],[-1,-2],[1,-2]]) {
+    if (!collides(laneIdx, rm, a.x + kickX, a.y + kickY, a)) {
+      a.m = rm; a.x += kickX; a.y += kickY;
       if (a.lockAcc > 0 && a.lockResets < 12) { a.lockAcc = 0; a.lockResets++; }
       return true;
     }
@@ -489,7 +489,7 @@ function update(dt) {
       }
       if (collidesGrid(i, a.m, a.x, a.y + 1)) {
         a.lockAcc += dt * 1000;
-        if (a.lockAcc >= 550) lockActive(i, a);
+        if (a.lockAcc >= 1000) lockActive(i, a); // 着地後1秒は回転できる
       } else {
         // 落下中ピースの上に乗っているだけなら固定しない（下が動けば一緒に落ちる）
         a.lockAcc = 0;
