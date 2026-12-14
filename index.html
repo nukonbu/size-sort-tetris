@@ -99,7 +99,7 @@
   <b>右にフリック</b>するとランダムなピースに交換されます。
   レーンに落ちたピースは<b>タップで回転</b>、<b>ドラッグで左右・下</b>へ移動（上へは動きません）。
   キーボードは<b>← → ↓</b>または<b>A・D・S</b>で、白い枠のピースを動かします。
-  レーンに入ったピースは<b>100回に1回くらい、ポンと1マスだけの毒りんごに変化</b>します。毒りんごは接地しても<b>ドラッグで自由に動かせて</b>（上方向も可）、下に顔を出す<b>ネズミに食わせる</b>と倒れます。ネズミは放っておくとりんごをかじって毒りんごに変えますが、自分から毒りんごを食べて倒れることもあります。
+  レーンに入ったピースは<b>100回に1回くらい、ポンと1マスだけの毒りんごに変化</b>します。毒りんごは接地しても<b>ドラッグで上下左右のりんごと入れ替えながら動かせて</b>、レーンの外へ引っ張り出して下の<b>ネズミに食わせる</b>と倒れます。ネズミは放っておくとりんごをかじって毒りんごに変えますが、自分から毒りんごを食べて倒れることもあります。
   横一列が揃うと消えて上の行がそのまま下がり、下のコンベアへ<b>ダンボールで出荷</b>されます。毒りんご込みの一列は毒マーク付きで<b>評価が下がります</b>（評価はステージをまたいで引き継がれ、マイナスでゲームオーバー）。<b>無限モード</b>はストックが補充され続けます。<b>ステージモード</b>はステージごとにピースの数が決まっていて、全部選果し終わるとステージクリアです。行き先レーンに落下中のピースがいても、空いている場所があればそこへ落ちます。落とす場所が無くなったらゲームオーバーです。
 </div>
 
@@ -374,7 +374,7 @@ function shiftRowsDown(i, fullRows) {
     if (!drop) return;
     row.forEach((color, x) => {
       if (color) cellAnims.push({
-        lane: i, x, fromY: y, toY: y + drop, color, t: 0,
+        lane: i, x, fromX: x, fromY: y, toY: y + drop, color, t: 0,
         dur: Math.min(0.4, 0.15 + drop * 0.08),
       });
     });
@@ -870,6 +870,8 @@ function draw() {
     lane.grid.forEach((row, gy) => row.forEach((color, gx) => {
       if (!color) return;
       if (cellAnims.some(a => a.lane === i && a.x === gx && a.toY === gy)) return;
+      if (drag && drag.type === "poison" && drag.inGrid && drag.lane === i &&
+          drag.curX === gx && drag.curY === gy) return;
       drawBlock(x + gx * cellW, top + gy * cellH, cellW, cellH, color);
     }));
     for (const a of cellAnims) {
@@ -877,7 +879,8 @@ function draw() {
       const k = Math.min(1, a.t / a.dur);
       const eased = k * k; // 加速しながら落ちる
       const yy = a.fromY + (a.toY - a.fromY) * eased;
-      drawBlock(x + a.x * cellW, top + yy * cellH, cellW, cellH, a.color);
+      const xx = (a.fromX == null ? a.x : a.fromX) + (a.x - (a.fromX == null ? a.x : a.fromX)) * eased;
+      drawBlock(x + xx * cellW, top + yy * cellH, cellW, cellH, a.color);
     }
     // ネズミの狙い：ゆっくりした点滅が、齧る直前ほど速くなる
     if (mouse && mouse.target && mouse.target.lane === i &&
@@ -1274,6 +1277,7 @@ function poisonAt(p) {
   return null;
 }
 function returnPoison(d) {
+  if (d.inGrid) return; // 入れ替え先にそのまま残る
   const grid = lanes[d.lane].grid;
   if (!grid[d.fromY][d.fromX]) { grid[d.fromY][d.fromX] = APPLE.poison; return; }
   // 元の場所が埋まっていたら近くの空きへ
@@ -1292,8 +1296,8 @@ canvas.addEventListener("pointerdown", e => {
   canvas.setPointerCapture(e.pointerId);
   const poison = poisonAt(p);
   if (poison) {
-    lanes[poison.lane].grid[poison.y][poison.x] = null; // 穴はそのまま残る
     drag = { type: "poison", lane: poison.lane, fromX: poison.x, fromY: poison.y,
+             curX: poison.x, curY: poison.y, inGrid: true,
              x: p.x, y: p.y, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, time: performance.now() };
     return;
   }
@@ -1334,7 +1338,49 @@ canvas.addEventListener("pointermove", e => {
   if (!drag || paused || gameOver) return;
   const p = canvasPos(e);
   if (drag.type === "poison") {
-    drag.x = p.x; drag.y = p.y; // 上方向含め自由に動かせる
+    drag.x = p.x; drag.y = p.y;
+    const i = drag.lane, grid = lanes[i].grid;
+    const outside = p.y > LANE_BOTTOM + 36 || p.y < laneTop(i) - 60 ||
+                    p.x < laneX(i) - 50 || p.x > laneX(i) + LANE_W + 50;
+    if (drag.inGrid && outside) {
+      grid[drag.curY][drag.curX] = null; // レーンの外へ引っ張り出した
+      drag.fromX = drag.curX; drag.fromY = drag.curY;
+      drag.inGrid = false;
+    } else if (drag.inGrid) {
+      const tx = Math.max(0, Math.min(SIZES[i].cols - 1,
+        Math.floor((p.x - laneX(i)) / laneCellW(i))));
+      const ty = Math.max(0, Math.min(SIZES[i].rows - 1,
+        Math.floor((p.y - laneTop(i)) / laneCellH(i))));
+      let guard = 0;
+      while ((drag.curX !== tx || drag.curY !== ty) && guard++ < 40) {
+        let nx = drag.curX, ny = drag.curY;
+        if (Math.abs(tx - drag.curX) >= Math.abs(ty - drag.curY) && tx !== drag.curX) {
+          nx += Math.sign(tx - drag.curX);
+        } else {
+          ny += Math.sign(ty - drag.curY);
+        }
+        const blocked = lanes[i].actives.some(a =>
+          cellsOf(a.m).some(([cx, cy]) => a.x + cx === nx && a.y + cy === ny));
+        if (blocked) break;
+        const other = grid[ny][nx];
+        grid[drag.curY][drag.curX] = other;
+        grid[ny][nx] = APPLE.poison;
+        if (other) {
+          cellAnims.push({ lane: i, x: drag.curX, fromX: nx,
+                           fromY: ny, toY: drag.curY, color: other, t: 0, dur: 0.16 });
+        }
+        drag.curX = nx; drag.curY = ny;
+      }
+    } else if (!outside) {
+      // レーンへ戻したら空きマスに入り直す
+      const gx = Math.floor((p.x - laneX(i)) / laneCellW(i));
+      const gy = Math.floor((p.y - laneTop(i)) / laneCellH(i));
+      if (gx >= 0 && gx < SIZES[i].cols && gy >= 0 && gy < SIZES[i].rows &&
+          !grid[gy][gx]) {
+        grid[gy][gx] = APPLE.poison;
+        drag.curX = gx; drag.curY = gy; drag.inGrid = true;
+      }
+    }
   } else if (drag.type === "stock") {
     const item = stock[drag.index];
     // 箱の中を掘り回せる。上の縁より上へも引っ張り出せる
@@ -1381,7 +1427,10 @@ function endDrag(e) {
     }
   } else if (drag.type === "poison") {
     if (mouse && Math.hypot(p.x - mouse.x, p.y - MOUSE_Y) < 110 && feedPoisonToMouse()) {
+      if (drag.inGrid) lanes[drag.lane].grid[drag.curY][drag.curX] = null;
       // ネズミに食わせた。毒りんごは消え、ネズミは倒れる
+    } else if (drag.inGrid) {
+      // 入れ替えた場所にそのまま残る
     } else {
       // レーンの空きマスに置く。置けなければ元の場所へ戻す
       let placed = false;
