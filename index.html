@@ -403,6 +403,8 @@ function lockActive(i, a) {
   clearLines(i);
 }
 function clearLines(i) {
+  // 落下アニメーション中は判定しない（見た目で一列揃ってから出荷する）
+  if (cellAnims.some(a => a.lane === i)) return 0;
   const s = SIZES[i], grid = lanes[i].grid;
   // ライン消去。消えたら上のりんごは列ごとに下へ落ちる（連鎖あり）
   let combo = 0;
