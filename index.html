@@ -92,7 +92,7 @@
   <button id="pauseBtn" type="button">一時停止</button>
   <button id="restartBtn" type="button">はじめから</button>
 </header>
-<div id="wrap"><canvas id="game" width="1280" height="780"></canvas></div>
+<div id="wrap"><canvas id="game" width="1280" height="700"></canvas></div>
 <div id="help">
   <span id="rotate-note">横向き画面がおすすめです。</span>
   右のおもちゃ箱は<b>ドラッグで掘って</b>、欲しいピースを探してください。ピースを<b>箱の上へ引っ張り出すか、上にフリック</b>するとコンベアに乗り、大きさのレーンへ運ばれます。大きさの表示はないので、<b>ピース自体の大きさを目検討</b>してください。
@@ -107,15 +107,15 @@
 "use strict";
 
 // ---------- 定数 ----------
-const W = 1280, H = 780;
-const LANE_W = 192, LANE_H = 420, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 610;
+const W = 1280, H = 700;
+const LANE_W = 192, LANE_H = 420, LANE_GAP = 14, LANE_X0 = 18, LANE_BOTTOM = 530;
 // ストックは整然とした枠ではなく「おもちゃ箱」。ピースが散らかって重なっている
-const BOX = { x: 848, y: 168, w: 414, h: 596 }; // ストックは画面の下まで
+const BOX = { x: 848, y: 88, w: 414, h: 596 }; // ストックは画面の下まで
 const LANE_AREA_W = 822; // レーン4本分の幅（出荷コンベアとネズミの段はここまで）
 const STOCK_COUNT = 16;
-const BELT_Y = 96, BELT_H = 44, BELT_CY = BELT_Y + BELT_H / 2;
-const SHIP_Y = 622, SHIP_H = 42;          // レーンの下の出荷コンベア
-const MOUSE_Y = 716;                      // さらに下、ネズミが出る段
+const BELT_Y = 36, BELT_H = 44, BELT_CY = BELT_Y + BELT_H / 2;
+const SHIP_Y = 542, SHIP_H = 42;          // レーンの下の出荷コンベア
+const MOUSE_Y = 636;                      // さらに下、ネズミが出る段
 // ストックでは原寸（レーンのセル幅）で表示する。枠や文字はないので、大きさは目検討で読む
 // コンベア上はベルトの高さに合わせて一律に縮小するが、大小の比率はそのまま
 
